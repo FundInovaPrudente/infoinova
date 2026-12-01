@@ -1,13 +1,22 @@
 <?php
 
 use App\Http\Controllers;
+use App\Http\Controllers\Auth\CadastroController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Portal\ReservarController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'form'])->name('login');
     Route::post('/login', [LoginController::class, 'entrar']);
+    Route::get('/cadastro', [CadastroController::class, 'form'])->name('cadastro');
+    Route::post('/cadastro', [CadastroController::class, 'store']);
 });
+
+// Catálogo de espaços: aberto a qualquer pessoa (para reservar é preciso entrar).
+Route::get('/espacos', [ReservarController::class, 'catalogo'])->name('reservar.catalogo');
+Route::get('/espacos/{espaco}', [ReservarController::class, 'espaco'])->name('reservar.espaco');
+Route::get('/espacos/{espaco}/disponibilidade', [ReservarController::class, 'disponibilidade'])->name('reservar.disponibilidade');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'sair'])->name('logout');
@@ -18,6 +27,28 @@ Route::middleware('auth')->group(function () {
 
     // Autocomplete (usuários, empresas, setores)
     Route::get('/busca/{tipo}', Controllers\BuscaController::class)->name('busca');
+
+    // Área de reserva (todos os papéis, inclusive Visitante e Empresa)
+    Route::middleware('modulo:reservar')->group(function () {
+        Route::post('/espacos/{espaco}/reservar', [ReservarController::class, 'store'])->name('reservar.store');
+        Route::get('/minhas-reservas', [ReservarController::class, 'minhas'])->name('reservar.minhas');
+        Route::get('/minhas-reservas/{reservaOnline}', [ReservarController::class, 'show'])->name('reservar.show');
+        Route::post('/minhas-reservas/{reservaOnline}/comprovante', [ReservarController::class, 'enviarComprovante'])->name('reservar.comprovante');
+        Route::get('/minhas-reservas/{reservaOnline}/comprovante', [ReservarController::class, 'verComprovante'])->name('reservar.comprovante.ver');
+        Route::post('/minhas-reservas/{reservaOnline}/cancelar', [ReservarController::class, 'cancelar'])->name('reservar.cancelar');
+    });
+
+    // Acompanhamento das reservas online (admin, gestor, eventos)
+    Route::middleware('modulo:reservas_online')->prefix('reservas-online')->name('reservas-online.')->group(function () {
+        Route::get('/', [Controllers\ReservaOnlineController::class, 'index'])->name('index');
+        Route::get('/espacos', [Controllers\ReservaOnlineController::class, 'espacos'])->name('espacos');
+        Route::get('/espacos/{espaco}/editar', [Controllers\ReservaOnlineController::class, 'editarEspaco'])->name('espacos.edit');
+        Route::put('/espacos/{espaco}', [Controllers\ReservaOnlineController::class, 'atualizarEspaco'])->name('espacos.update');
+        Route::get('/{reservaOnline}', [Controllers\ReservaOnlineController::class, 'show'])->whereNumber('reservaOnline')->name('show');
+        Route::post('/{reservaOnline}/confirmar', [Controllers\ReservaOnlineController::class, 'confirmar'])->whereNumber('reservaOnline')->name('confirmar');
+        Route::post('/{reservaOnline}/cancelar', [Controllers\ReservaOnlineController::class, 'cancelar'])->whereNumber('reservaOnline')->name('cancelar');
+        Route::get('/{reservaOnline}/comprovante', [Controllers\ReservaOnlineController::class, 'comprovante'])->whereNumber('reservaOnline')->name('comprovante');
+    });
 
     Route::middleware('modulo:agenda')->get('/agenda', [Controllers\AgendaController::class, 'index'])->name('agenda');
 

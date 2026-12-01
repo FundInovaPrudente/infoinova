@@ -16,6 +16,15 @@ document.addEventListener('submit', (e) => {
     if (msg && !window.confirm(msg)) e.preventDefault();
 });
 
+// Tabelas: rótulos de coluna em cada célula (no celular as linhas viram cartões)
+$$('table.table').forEach((t) => {
+    const ths = $$('thead th', t).map((th) => th.textContent.trim());
+    if (!ths.length) return;
+    $$('tbody tr', t).forEach((tr) => {
+        $$(':scope > td', tr).forEach((td, i) => { if (!td.hasAttribute('colspan') && ths[i]) td.dataset.label = ths[i]; });
+    });
+});
+
 // Linhas de tabela clicáveis
 document.addEventListener('click', (e) => {
     const row = e.target.closest('tr[data-href]');
@@ -185,4 +194,153 @@ $$('[data-calc-dias]').forEach((form) => {
         }
     };
     form.addEventListener('change', calc);
+});
+
+// ---------------------------------------------------------------------------
+// Reserva online: linhas de datas, disponibilidade e total em tempo real
+// ---------------------------------------------------------------------------
+$$('[data-reserva-form]').forEach((form) => {
+    const modo = form.dataset.cobranca; // 'periodo' | 'hora'
+    const valor = parseFloat(form.dataset.valor || '0');
+    const urlDisp = form.dataset.disponibilidade;
+    const rowsBox = $('.res-rows', form);
+    const tpl = $('template', form);
+    const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const totalEl = $('[data-total]');
+    const unidEl = $('[data-total-unidades]');
+    let seq = 0;
+
+    const minutos = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+    const unidadesDa = (row) => {
+        if (modo === 'periodo') {
+            const r = $('input[type=radio]:checked', row);
+            return r ? parseFloat(r.dataset.unid) : 0;
+        }
+        const i = $('[data-ini]', row).value, f = $('[data-fim]', row).value;
+        if (!i || !f || minutos(f) <= minutos(i)) return 0;
+        return (minutos(f) - minutos(i)) / 60;
+    };
+    const recalcular = () => {
+        let total = 0;
+        $$('[data-row]', rowsBox).forEach((row) => {
+            const u = unidadesDa(row);
+            total += u;
+            const p = $('[data-row-price]', row);
+            p.textContent = u ? brl(u * valor) : '';
+        });
+        if (unidEl) unidEl.textContent = total.toLocaleString('pt-BR');
+        if (totalEl) totalEl.textContent = brl(total * valor);
+    };
+
+    const carregarDisponibilidade = async (row) => {
+        const data = $('[data-date]', row).value;
+        const busy = $('[data-busy]', row);
+        if (!data) { busy.textContent = 'Escolha a data para ver os horários livres.'; return; }
+        busy.textContent = 'Consultando agenda…';
+        try {
+            const url = new URL(urlDisp, window.location.origin);
+            url.searchParams.set('data', data);
+            const r = await (await fetch(url, { headers: { Accept: 'application/json' } })).json();
+            if (modo === 'periodo') {
+                $$('input[type=radio]', row).forEach((inp) => {
+                    const livre = r.periodos[inp.value] !== false;
+                    inp.disabled = !livre;
+                    if (!livre && inp.checked) inp.checked = false;
+                });
+            }
+            if (r.ocupados.length) {
+                busy.innerHTML = 'Já ocupado neste dia: <b>' + r.ocupados.map((o) => o[0] + '–' + o[1]).join(', ') + '</b>';
+            } else {
+                busy.textContent = 'Dia todo livre.';
+            }
+            row.dataset.ocupados = JSON.stringify(r.ocupados);
+            validarHora(row);
+        } catch (_) {
+            busy.textContent = 'Não foi possível consultar a agenda agora.';
+        }
+        recalcular();
+    };
+
+    // No modo por hora, avisa se o horário escolhido bate com um ocupado
+    const validarHora = (row) => {
+        if (modo !== 'hora') return;
+        const i = $('[data-ini]', row).value, f = $('[data-fim]', row).value;
+        const oc = JSON.parse(row.dataset.ocupados || '[]');
+        const conflito = i && f && oc.some((o) => i < o[1] && o[0] < f);
+        row.style.borderColor = conflito ? 'var(--bad)' : '';
+        const aviso = $('[data-conflito]', row);
+        if (conflito && !aviso) $('[data-busy]', row).insertAdjacentHTML('afterend', '<div class="error small" data-conflito style="color:var(--bad)">Esse horário já está ocupado.</div>');
+        if (!conflito && aviso) aviso.remove();
+    };
+
+    form.addEventListener('change', (e) => {
+        const row = e.target.closest('[data-row]');
+        if (!row) return;
+        if (e.target.matches('[data-date]')) carregarDisponibilidade(row);
+        if (e.target.matches('[data-ini], [data-fim]')) validarHora(row);
+        recalcular();
+    });
+    form.addEventListener('click', (e) => {
+        if (e.target.closest('[data-add-row]')) {
+            const ultima = $$('[data-row]', rowsBox).pop();
+            rowsBox.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', 'n' + (seq++)));
+            const nova = $$('[data-row]', rowsBox).pop();
+            if (ultima) {
+                // sugere o dia seguinte com o mesmo horário
+                const d = $('[data-date]', ultima).value;
+                if (d) {
+                    const prox = new Date(d + 'T12:00:00');
+                    prox.setDate(prox.getDate() + 1);
+                    $('[data-date]', nova).value = prox.toISOString().slice(0, 10);
+                }
+                const marcado = $('input[type=radio]:checked', ultima);
+                if (marcado) { const igual = $(`input[value="${marcado.value}"]`, nova); if (igual) igual.checked = true; }
+                ['[data-ini]', '[data-fim]'].forEach((s) => { if ($(s, ultima) && $(s, nova)) $(s, nova).value = $(s, ultima).value; });
+                carregarDisponibilidade(nova);
+            }
+            recalcular();
+        }
+        const rm = e.target.closest('[data-remove-row]');
+        if (rm && $$('[data-row]', rowsBox).length > 1) { rm.closest('[data-row]').remove(); recalcular(); }
+    });
+
+    $$('[data-row]', rowsBox).forEach((row) => { if ($('[data-date]', row).value) carregarDisponibilidade(row); });
+    recalcular();
+});
+
+// Copiar (chave Pix, código copia e cola)
+document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-copy]');
+    if (!btn) return;
+    const alvo = document.getElementById(btn.dataset.copy);
+    try {
+        await navigator.clipboard.writeText(alvo.textContent.trim());
+        const antes = btn.innerHTML;
+        btn.textContent = 'Copiado!';
+        setTimeout(() => { btn.innerHTML = antes; }, 1600);
+    } catch (_) {
+        window.getSelection().selectAllChildren(alvo);
+    }
+});
+
+// Contagem regressiva do prazo da pré-reserva
+$$('[data-expira]').forEach((el) => {
+    const fim = new Date(el.dataset.expira).getTime();
+    const tick = () => {
+        const s = Math.max(0, Math.floor((fim - Date.now()) / 1000));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+        el.textContent = s ? `${h}h ${String(m).padStart(2, '0')}min ${String(ss).padStart(2, '0')}s` : 'prazo encerrado';
+        if (s) setTimeout(tick, 1000);
+    };
+    tick();
+});
+
+// Cadastro: mostra campos da empresa só para pessoa jurídica
+$$('[data-tipo-cadastro]').forEach((form) => {
+    const sync = () => {
+        const pj = form.elements.tipo.value === 'pj';
+        $$('[data-pj]', form).forEach((el) => { el.hidden = !pj; });
+    };
+    form.addEventListener('change', (e) => { if (e.target.name === 'tipo') sync(); });
+    sync();
 });

@@ -13,8 +13,8 @@
             <select name="sala" class="select"><option value="">Todas as salas</option>@foreach ($salas as $s)<option value="{{ $s->id }}" @selected(request('sala') == $s->id)>{{ $s->nome }}</option>@endforeach</select>
             <select name="pagamento" class="select"><option value="">Qualquer pagamento</option>@foreach (config('infoinova.pagamento_status') as $k => $v)<option value="{{ $k }}" @selected(request('pagamento') === $k)>{{ $v }}</option>@endforeach</select>
         </x-periodo>
-        <div class="split" style="gap:0;align-items:stretch">
-            <div class="table-wrap" style="border-right:1px solid var(--line)">
+        <div class="split split-flush">
+            <div class="table-wrap col-divider">
                 <table class="table">
                     <thead><tr><th>Reserva</th><th>Sala</th><th class="right">Datas</th><th>Pagamento</th><th class="right">Total</th></tr></thead>
                     <tbody>

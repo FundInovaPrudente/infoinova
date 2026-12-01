@@ -15,8 +15,11 @@ class InicioController extends Controller
 {
     public function index(Request $request)
     {
-        $dia = $this->dia($request);
         $usuario = $request->user();
+        if (! $usuario->pode('inicio')) {
+            return redirect()->route('reservar.catalogo');
+        }
+        $dia = $this->dia($request);
 
         $agenda = Agenda::doDia($dia);
 
@@ -39,6 +42,7 @@ class InicioController extends Controller
             'eventos' => Evento::where('data_horario_inicio', '<=', $semana[1])->where('data_horario_termino', '>=', $semana[0])->count(),
             'pendentes' => Reserva::where('st_pagamento', 'pendente')
                 ->whereHas('datas', fn ($q) => $q->where('data', '>=', $dia->toDateString()))->count(),
+            'online' => $usuario->pode('reservas_online') ? \App\Models\ReservaOnline::where('status', 'em_analise')->count() : null,
             'os' => $usuario->pode('os') ? OrdemServico::whereIn('status', ['aguardando', 'em_andamento'])->count() : null,
         ];
 

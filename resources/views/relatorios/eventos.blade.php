@@ -9,8 +9,8 @@
         <x-periodo :de="$de" :ate="$ate">
             <select name="tipo" class="select"><option value="">Todos os tipos</option>@foreach ($tipos as $id => $t)<option value="{{ $id }}" @selected(request('tipo') == $id)>{{ $t }}</option>@endforeach</select>
         </x-periodo>
-        <div class="split" style="gap:0;align-items:stretch">
-            <div class="table-wrap" style="border-right:1px solid var(--line)">
+        <div class="split split-flush">
+            <div class="table-wrap col-divider">
                 <table class="table">
                     <thead><tr><th>Evento</th><th>Data</th><th>Tipo</th><th class="right">Inscritos</th><th class="right">Particip.</th></tr></thead>
                     <tbody>

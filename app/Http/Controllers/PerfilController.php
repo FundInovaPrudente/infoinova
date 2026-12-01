@@ -30,7 +30,7 @@ class PerfilController extends Controller
             $usuario->senha = Hash::make($dados['senha']);
         }
 
-        $usuario->fill(['email' => $dados['email'], 'telefone' => $dados['telefone']])->save();
+        $usuario->fill(['email' => $dados['email'], 'telefone' => $dados['telefone'] ?? null])->save();
 
         return back()->with('ok', 'Perfil atualizado.');
     }

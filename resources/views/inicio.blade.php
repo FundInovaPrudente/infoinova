@@ -27,6 +27,9 @@
         @if (auth()->user()->pode('reservas'))
             <div class="stat"><span class="stat-ic c-orange"><x-icon name="clock" /></span><div><div class="stat-label">Pagamentos pendentes</div><a href="{{ route('reservas.index', ['pagamento' => 'pendente', 'quando' => 'futuras']) }}" class="stat-value" style="display:block">{{ $numeros['pendentes'] }}</a></div></div>
         @endif
+        @if (! is_null($numeros['online']))
+            <div class="stat"><span class="stat-ic c-blue"><x-icon name="inbox" /></span><div><div class="stat-label">Reservas online para conferir</div><a href="{{ route('reservas-online.index') }}" class="stat-value" style="display:block">{{ $numeros['online'] }}</a></div></div>
+        @endif
     </div>
 
     <div class="split">

@@ -12,6 +12,9 @@ class DataAgenda extends Eloquent
     protected $guarded = ['id'];
     protected $casts = ['data' => 'date'];
 
+    // coluna DATE: grava só a data (sem hora), como o sistema antigo
+    protected $dateFormat = 'Y-m-d';
+
     public function reserva()
     {
         return $this->belongsTo(Reserva::class);

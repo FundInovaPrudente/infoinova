@@ -9,8 +9,8 @@
         <x-periodo :de="$de" :ate="$ate">
             <select name="tipo" class="select"><option value="">Todos os tipos</option>@foreach ($tipos as $id => $t)<option value="{{ $id }}" @selected(request('tipo') == $id)>{{ $t }}</option>@endforeach</select>
         </x-periodo>
-        <div class="grid-2" style="gap:0">
-            <div style="border-right:1px solid var(--line)">
+        <div class="grid-2 split-flush">
+            <div class="col-divider">
                 <div class="card-head"><h3>Por tipo</h3></div>
                 <table class="table"><thead><tr><th>Tipo</th><th class="right">Registros</th><th class="right">Dias</th></tr></thead><tbody>
                 @forelse ($porTipo as $l)

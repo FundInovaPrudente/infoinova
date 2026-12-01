@@ -1,0 +1,96 @@
+@php
+    use App\Support\Formata;
+    $fotos = $espaco->fotos_url;
+    $cfg = config('infoinova.reserva_online');
+    $horas = [];
+    for ($t = strtotime($cfg['abre']); $t <= strtotime($cfg['fecha']); $t += 1800) { $horas[] = date('H:i', $t); }
+    $linhas = old('datas', [['data' => '', 'periodo' => '', 'horario_inicio' => '', 'horario_termino' => '']]);
+@endphp
+<x-dynamic-component :component="auth()->check() ? 'layout' : 'publico'" :title="$espaco->nome">
+    <div class="crumb"><a href="{{ route('reservar.catalogo') }}">Espaços</a></div>
+    <div class="page-head">
+        <div>
+            <h1>{{ $espaco->nome }}</h1>
+            <p class="sub">{{ $espaco->capacidade }}{{ $espaco->capacidade ? ' · ' : '' }}<span class="price" style="font-size:14px">{{ $espaco->preco }}</span></p>
+        </div>
+    </div>
+
+    <div class="split split-wide">
+        <div class="stack">
+            @if ($fotos)
+                <div @class(['gallery', 'one' => count($fotos) === 1])>
+                    <img src="{{ $fotos[0] }}" alt="{{ $espaco->nome }}">
+                    @if (count($fotos) > 1)
+                        <div class="side">@foreach (array_slice($fotos, 1, 2) as $f)<img src="{{ $f }}" alt="">@endforeach</div>
+                    @endif
+                </div>
+            @endif
+            <p style="font-size:15px;color:var(--ink-2)">{{ $espaco->descricao }} Todas as salas contam com equipamentos multimídia e ambiente climatizado.</p>
+            @if ($espaco->observacao_preco)<div class="flash" style="background:var(--warn-bg);color:var(--warn);margin:0"><x-icon name="alert" /> {{ $espaco->observacao_preco }}</div>@endif
+
+            @if (! $espaco->podeReservar())
+                <div class="card card-body"><b>{{ $espaco->motivo_sem_reserva ?: 'Este espaço não está disponível para reserva online.' }}</b> <span class="muted">Fale com a equipe da Inova: (18) 3909-9110 · contato@inovaprudente.com.br</span></div>
+            @elseif (! $usuario)
+                <div class="card card-body" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+                    <div><b>Para reservar, entre na sua conta.</b><div class="muted small">É rápido: se ainda não tem cadastro, crie em um minuto.</div></div>
+                    <div class="actions"><a class="btn" href="{{ route('login') }}">Entrar</a><a class="btn btn-primary" href="{{ route('cadastro') }}">Criar conta</a></div>
+                </div>
+            @else
+            <form method="POST" action="{{ route('reservar.store', $espaco) }}" id="form-reserva" class="stack"
+                  data-reserva-form data-cobranca="{{ $espaco->cobranca }}" data-valor="{{ (float) $espaco->valor }}"
+                  data-disponibilidade="{{ route('reservar.disponibilidade', $espaco) }}">
+                @csrf
+                <section class="card">
+                    <div class="card-head"><h2>1. Datas e horários</h2><span class="hint">{{ $espaco->cobranca === 'hora' ? 'Cobrança por hora · das '.$cfg['abre'].' às '.$cfg['fecha'] : 'Cobrança por período' }}</span></div>
+                    <div class="card-body">
+                        <div class="res-rows">
+                            @foreach ($linhas as $k => $l)
+                                @include('portal._linha', ['k' => $k, 'l' => $l])
+                            @endforeach
+                        </div>
+                        @foreach ($errors->get('datas*') as $msgs)@foreach ($msgs as $m)<div class="error small" style="color:var(--bad);margin-top:8px">{{ $m }}</div>@endforeach @endforeach
+                        <button type="button" class="btn btn-sm" style="margin-top:12px" data-add-row><x-icon name="plus" /> Adicionar outra data</button>
+                        <template>@include('portal._linha', ['k' => '__i__', 'l' => []])</template>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-head"><h2>2. Sobre o uso</h2></div>
+                    <div class="card-body form-grid">
+                        <x-input name="tematica" label="Nome ou tema do evento" col="col-8" required placeholder="Ex.: Workshop de vendas" />
+                        <x-input name="qtd_participantes" type="number" min="1" label="Participantes (aprox.)" col="col-4" />
+                        <x-input name="contato_nome" label="Responsável no dia" :value="$usuario->nome_exibicao" col="col-6" required />
+                        <x-input name="contato_telefone" label="Telefone / WhatsApp" :value="$usuario->telefone" col="col-6" required />
+                        <x-textarea name="observacoes" label="Observações (opcional)" rows="3" placeholder="Precisa de algo específico? Conte para a equipe." />
+                        <div class="col-12 field @error('termo') has-error @enderror">
+                            <label class="check" style="align-items:start;font-size:13px;color:var(--ink-2)">
+                                <input type="checkbox" name="termo" value="1" @checked(old('termo')) style="margin-top:2px">
+                                Declaro a veracidade dos dados fornecidos. Declaro também estar ciente de que, na condição de locador, assumo a responsabilidade pela conservação do espaço, incluindo todo o mobiliário, equipamentos e acessórios que se localizam no ambiente que utilizarei.
+                            </label>
+                            @error('termo')<div class="error">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                </section>
+            </form>
+            @endif
+        </div>
+
+        <aside class="summary">
+            <section class="card">
+                <div class="card-head"><h2>Resumo</h2></div>
+                <div class="card-body">
+                    <div class="summary-line"><span>Espaço</span><b style="color:var(--ink)">{{ $espaco->nome }}</b></div>
+                    <div class="summary-line"><span>Valor</span><span class="mono">{{ $espaco->preco }}</span></div>
+                    @if ($espaco->podeReservar() && $usuario)
+                        <div class="summary-line"><span>{{ $espaco->cobranca === 'hora' ? 'Horas' : 'Períodos' }}</span><span class="mono" data-total-unidades>0</span></div>
+                        <div class="divider"></div>
+                        <div class="muted small">Total</div>
+                        <div class="total" data-total>R$ 0,00</div>
+                        <button class="btn btn-primary" form="form-reserva" style="width:100%;height:42px;margin-top:14px">Fazer pré-reserva</button>
+                        <p class="small muted" style="margin-top:10px">O horário fica guardado por {{ $cfg['prazo_horas'] }} horas enquanto você faz o Pix e envia o comprovante.</p>
+                    @endif
+                </div>
+            </section>
+        </aside>
+    </div>
+</x-dynamic-component>

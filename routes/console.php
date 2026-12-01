@@ -57,3 +57,7 @@ Artisan::command('infoinova:importar {arquivo=storage/app/private/infoinova.sql}
     $this->newLine();
     $this->info('Pronto: '.$db->table('usuarios')->count().' usuários, '.$db->table('reservas')->count().' reservas importadas.');
 })->purpose('Importa o dump do banco antigo usando a conexão do .env');
+
+// Libera horários de pré-reservas que passaram do prazo sem comprovante.
+// (Também é feito automaticamente sempre que alguém abre as telas de reserva.)
+\Illuminate\Support\Facades\Schedule::call(fn () => \App\Models\ReservaOnline::expirarVencidas())->everyFifteenMinutes()->name('expirar-reservas-online');

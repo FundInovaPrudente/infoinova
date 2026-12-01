@@ -1,7 +1,13 @@
 @props(['title' => null])
 @php
     $u = auth()->user();
+    $pendentesOnline = $u->pode('reservas_online') ? \App\Models\ReservaOnline::whereIn('status', ['em_analise'])->count() : 0;
     $menu = [
+        'Reservas de espaço' => [
+            ['reservar', 'reservar.catalogo', 'Reservar espaço', 'door', ['reservar.catalogo', 'reservar.espaco'], 'green'],
+            ['reservar', 'reservar.minhas', 'Minhas reservas', 'clipboard', ['reservar.minhas', 'reservar.show'], 'blue'],
+            ['reservas_online', 'reservas-online.index', 'Reservas online', 'inbox', ['reservas-online.*'], 'orange'],
+        ],
         'Operação' => [
             ['inicio', 'inicio', 'Início', 'home', 'inicio', 'blue'],
             ['agenda', 'agenda', 'Agenda', 'calendar', 'agenda', 'teal'],
@@ -43,7 +49,7 @@
 <body>
 <div class="app">
     <aside class="sidebar">
-        <a href="{{ route('inicio') }}" class="brand">
+        <a href="{{ $u->pode('inicio') ? route('inicio') : route('reservar.catalogo') }}" class="brand">
             <img src="{{ asset('images/logo-icone.png') }}" alt="" class="brand-mark">
             <span class="brand-name">Info<span>Inova</span></span>
         </a>
@@ -55,8 +61,9 @@
                     <div class="nav-group">
                         <div class="nav-title">{{ $grupo }}</div>
                         @foreach ($visiveis as [$mod, $rota, $label, $icone, $padrao, $cor])
-                            <a href="{{ route($rota) }}" @class(['active' => request()->routeIs($padrao)])>
+                            <a href="{{ route($rota) }}" @class(['active' => request()->routeIs(...(array) $padrao)])>
                                 <span class="ic ic-{{ $cor }}"><x-icon :name="$icone" /></span> {{ $label }}
+                                @if ($mod === 'reservas_online' && ($pendentesOnline ?? 0) > 0)<span class="nav-badge">{{ $pendentesOnline }}</span>@endif
                             </a>
                         @endforeach
                     </div>
@@ -82,7 +89,10 @@
     <div class="main">
         <header class="topbar">
             <button class="btn btn-icon" data-menu-toggle aria-label="Menu"><x-icon name="menu" /></button>
-            <span class="brand-name">Info<span>Inova</span></span>
+            <a href="{{ $u->pode('inicio') ? route('inicio') : route('reservar.catalogo') }}" class="brand" style="padding:0;gap:8px">
+                <img src="{{ asset('images/logo-icone.png') }}" alt="" class="brand-mark" style="width:28px;height:28px">
+                <span class="brand-name">Info<span>Inova</span></span>
+            </a>
         </header>
         <main class="content">
             @if (session('ok'))

@@ -13,6 +13,22 @@ return [
     // Empresa "dona" do sistema (colaboradores). 42 = Fundação Inova Prudente.
     'empresa_casa_id' => (int) env('INFOINOVA_EMPRESA_CASA', 42),
 
+    // Reserva online de espaços
+    'reserva_online' => [
+        'prazo_horas' => (int) env('INFOINOVA_RESERVA_PRAZO_HORAS', 24), // tempo para enviar o comprovante
+        'abre' => '08:00',
+        'fecha' => '22:00',
+        'max_datas' => 20,
+        'funcao_visitante' => 6,
+        'funcao_empresa' => 7,
+    ],
+
+    'pix' => [
+        'chave' => env('INFOINOVA_PIX_CHAVE', '04.729.502/0001-09'),
+        'nome' => env('INFOINOVA_PIX_NOME', 'FUNDACAO INOVA PRUDENTE'),
+        'cidade' => env('INFOINOVA_PIX_CIDADE', 'PRES PRUDENTE'),
+    ],
+
     // Tipo de afastamento que conta como abono.
     'tipo_abono_id' => 13,
 
@@ -31,16 +47,21 @@ return [
     */
     'permissoes' => [
         'admin' => ['*'],
-        'gestor' => ['inicio', 'usuarios', 'afastamentos', 'empresas', 'eventos', 'reservas', 'salas', 'visitas', 'vistorias', 'os', 'relatorios', 'configuracoes'],
-        'coworking' => ['inicio', 'agenda', 'reservas', 'salas', 'empresas', 'usuarios', 'visitas', 'os'],
-        'eventos' => ['inicio', 'agenda', 'reservas', 'salas', 'eventos', 'visitas', 'empresas', 'usuarios', 'os'],
-        'financeiro' => ['inicio', 'agenda', 'reservas', 'empresas', 'relatorios', 'os'],
-        'manutencao' => ['inicio', 'agenda', 'vistorias', 'os'],
-        'colaborador' => ['inicio', 'agenda', 'os'],
+        'gestor' => ['inicio', 'reservar', 'reservas_online', 'usuarios', 'afastamentos', 'empresas', 'eventos', 'reservas', 'salas', 'visitas', 'vistorias', 'os', 'relatorios', 'configuracoes'],
+        'coworking' => ['inicio', 'reservar', 'agenda', 'reservas', 'salas', 'empresas', 'usuarios', 'visitas', 'os'],
+        'eventos' => ['inicio', 'reservar', 'reservas_online', 'agenda', 'reservas', 'salas', 'eventos', 'visitas', 'empresas', 'usuarios', 'os'],
+        'financeiro' => ['inicio', 'reservar', 'agenda', 'reservas', 'empresas', 'relatorios', 'os'],
+        'manutencao' => ['inicio', 'reservar', 'agenda', 'vistorias', 'os'],
+        'colaborador' => ['inicio', 'reservar', 'agenda', 'os'],
+        // Público externo: só a área de reserva de espaços.
+        'visitante' => ['reservar'],
+        'empresa' => ['reservar'],
     ],
 
     'modulos' => [
         'inicio' => 'Início',
+        'reservar' => 'Reservar espaço',
+        'reservas_online' => 'Reservas online',
         'agenda' => 'Agenda',
         'reservas' => 'Reservas',
         'salas' => 'Salas',

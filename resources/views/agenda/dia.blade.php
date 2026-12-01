@@ -13,7 +13,7 @@
                 <span class="slot cancelled" style="margin:0;padding:1px 8px">Cancelada</span>
             </div>
         </div>
-        <div class="table-wrap">
+        <div class="room-map-wrap">
             <table class="room-map">
                 <thead>
                     <tr><th style="width:230px">Sala</th><th>Manhã <span class="mono">08–12h</span></th><th>Tarde <span class="mono">13–18h</span></th><th>Noite <span class="mono">19–22h</span></th></tr>

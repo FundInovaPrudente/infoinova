@@ -36,6 +36,8 @@
                 <input id="senha" name="senha" type="password" class="input" autocomplete="current-password" required>
             </div>
             <button class="btn btn-primary" style="height:38px">Entrar</button>
+            <div class="divider" style="margin:4px 0"></div>
+            <p class="small muted" style="text-align:center">Quer reservar uma sala da Inova? <a class="link" href="{{ route('cadastro') }}">Crie sua conta</a> ou <a class="link" href="{{ route('reservar.catalogo') }}">veja os espaços</a>.</p>
         </form>
     </div>
 </div>
