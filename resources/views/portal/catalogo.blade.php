@@ -12,6 +12,13 @@
         </div>
     </div>
 
+    @if ($pedidoAberto)
+        <a href="{{ route('reservar.show', $pedidoAberto) }}" class="card card-body open-order" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px">
+            <span><span class="kind">Pedido em aberto · {{ $pedidoAberto->codigo }}</span><br><b>{{ $pedidoAberto->espacos_nomes }}</b> <span class="muted small">— escolha um espaço abaixo para somar ao pedido com as mesmas datas.</span></span>
+            <span class="btn btn-sm">Ver pedido e pagar</span>
+        </a>
+    @endif
+
     <div class="spaces">
         @foreach ($espacos as $e)
             <a href="{{ route('reservar.espaco', $e) }}" class="card space-card">

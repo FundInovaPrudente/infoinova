@@ -5,29 +5,45 @@ namespace App\Http\Controllers\Portal;
 use App\Http\Controllers\Controller;
 use App\Models\Espaco;
 use App\Models\ReservaOnline;
+use App\Models\ReservaOnlineItem;
 use App\Support\Pix;
 use App\Support\ReservaOnlineServico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /** Área de reserva de espaços: usada por todos, inclusive Visitante e Empresa. */
 class ReservarController extends Controller
 {
     public function catalogo()
     {
-        return view('portal.catalogo', ['espacos' => Espaco::visiveis()->get()]);
+        $pedidoAberto = null;
+        if (auth()->check()) {
+            ReservaOnline::expirarVencidas();
+            $pedidoAberto = ReservaOnline::with('itens.espaco')->where('usuario_id', auth()->id())
+                ->where('status', 'pre_reserva')->latest()->first();
+        }
+
+        return view('portal.catalogo', ['espacos' => Espaco::visiveis()->get(), 'pedidoAberto' => $pedidoAberto]);
     }
 
     public function espaco(Espaco $espaco)
     {
         abort_unless($espaco->ativo, 404);
         $usuario = auth()->user();
+        $pedidoAberto = null;
+        if ($usuario) {
+            ReservaOnline::expirarVencidas();
+            $pedidoAberto = ReservaOnline::with(['itens.espaco', 'datas'])
+                ->where('usuario_id', $usuario->id)->where('status', 'pre_reserva')->latest()->first();
+        }
 
         return view('portal.espaco', [
             'espaco' => $espaco,
             'usuario' => $usuario,
+            'pedidoAberto' => $pedidoAberto,
             'periodos' => collect(config('infoinova.periodos'))->map(fn ($p, $k) => $p + ['unidades' => ReservaOnlineServico::UNIDADES_PERIODO[$k]]),
         ]);
     }
@@ -66,7 +82,8 @@ class ReservarController extends Controller
             // trava os espaços para duas pessoas não pegarem o mesmo horário ao mesmo tempo
             Espaco::whereKey($espaco->id)->lockForUpdate()->first();
             $salaId = ReservaOnlineServico::escolherSala($espaco, $datas);
-            $unidades = $datas->sum('unidades');
+            $unidades = ReservaOnlineServico::unidadesPara($espaco, $datas);
+            $total = round($unidades * (float) $espaco->valor, 2);
             $usuario = $request->user();
 
             $ro = ReservaOnline::create([
@@ -83,8 +100,15 @@ class ReservarController extends Controller
                 'contato_telefone' => $v['contato_telefone'],
                 'valor_unitario' => $espaco->valor,
                 'unidades' => $unidades,
-                'valor_total' => round($unidades * (float) $espaco->valor, 2),
+                'valor_total' => $total,
                 'expira_em' => now()->addHours(config('infoinova.reserva_online.prazo_horas')),
+            ]);
+            $ro->itens()->create([
+                'espaco_id' => $espaco->id,
+                'sala_id' => $salaId,
+                'valor_unitario' => $espaco->valor,
+                'unidades' => $unidades,
+                'valor_total' => $total,
             ]);
             foreach ($datas as $d) {
                 $ro->datas()->create(collect($d)->except('unidades')->all());
@@ -93,13 +117,13 @@ class ReservarController extends Controller
             return $ro;
         });
 
-        return redirect()->route('reservar.show', $ro)->with('ok', 'Pré-reserva feita! O horário fica guardado enquanto você faz o pagamento.');
+        return redirect()->route('reservar.show', $ro)->with('ok', 'Pré-reserva feita! O horário fica guardado enquanto você faz o pagamento.')->with('novo_pedido', true);
     }
 
     public function minhas(Request $request)
     {
         ReservaOnline::expirarVencidas();
-        $reservas = ReservaOnline::with(['espaco', 'datas'])
+        $reservas = ReservaOnline::with(['espaco', 'itens.espaco', 'datas'])
             ->where('usuario_id', $request->user()->id)
             ->latest()->paginate(20);
 
@@ -110,10 +134,41 @@ class ReservarController extends Controller
     {
         $this->autorizar($request, $reservaOnline);
         ReservaOnline::expirarVencidas();
-        $reservaOnline->refresh()->load(['espaco', 'datas', 'sala']);
+        $reservaOnline->refresh()->load(['espaco', 'datas', 'itens.espaco', 'itens.sala']);
         $pix = $reservaOnline->status === 'pre_reserva' ? Pix::copiaECola((float) $reservaOnline->valor_total, $reservaOnline->codigo) : null;
+        $sugestoes = $reservaOnline->editavel && $reservaOnline->usuario_id === $request->user()->id
+            ? ReservaOnlineServico::sugestoes($reservaOnline) : collect();
 
-        return view('portal.show', ['ro' => $reservaOnline, 'pix' => $pix]);
+        return view('portal.show', ['ro' => $reservaOnline, 'pix' => $pix, 'sugestoes' => $sugestoes]);
+    }
+
+    /** Carrinho: soma mais um espaço ao pedido, com as mesmas datas e horários. */
+    public function adicionarItem(Request $request, ReservaOnline $reservaOnline)
+    {
+        abort_unless($reservaOnline->usuario_id === $request->user()->id, 403);
+        $v = $request->validate(['espaco' => 'required|exists:espacos,slug']);
+        ReservaOnline::expirarVencidas();
+        $espaco = Espaco::where('slug', $v['espaco'])->firstOrFail();
+        try {
+            $item = ReservaOnlineServico::adicionarItem($reservaOnline, $espaco);
+        } catch (ValidationException $e) {
+            return redirect()->route('reservar.show', $reservaOnline)->with('erro', collect($e->errors())->flatten()->first());
+        }
+
+        return redirect()->route('reservar.show', $reservaOnline)
+            ->with('ok', $espaco->nome.' adicionado ao pedido (+ '.\App\Support\Formata::moeda((float) $item->valor_total).'). O Pix já foi atualizado com o novo total.');
+    }
+
+    public function removerItem(Request $request, ReservaOnline $reservaOnline, ReservaOnlineItem $item)
+    {
+        abort_unless($reservaOnline->usuario_id === $request->user()->id, 403);
+        try {
+            ReservaOnlineServico::removerItem($reservaOnline, $item);
+        } catch (ValidationException $e) {
+            return back()->with('erro', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('ok', ($item->espaco?->nome ?? 'Espaço').' removido do pedido.');
     }
 
     public function enviarComprovante(Request $request, ReservaOnline $reservaOnline)

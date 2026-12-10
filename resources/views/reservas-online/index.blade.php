@@ -30,7 +30,7 @@
         </form>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th>Reserva</th><th>Cliente</th><th>Espaço</th><th>Datas</th><th class="right">Valor</th><th>Situação</th></tr></thead>
+                <thead><tr><th>Reserva</th><th>Cliente</th><th>Espaços</th><th>Datas</th><th class="right">Valor</th><th>Situação</th></tr></thead>
                 <tbody>
                 @forelse ($reservas as $r)
                     <tr class="row-link" data-href="{{ route('reservas-online.show', $r) }}">
@@ -38,7 +38,7 @@
                         <td>
                             <div class="person"><x-avatar :usuario="$r->usuario" size="sm" /><div class="person-text"><span class="primary">{{ $r->usuario?->nome_exibicao }}</span>@if($r->empresa)<div class="sub">{{ $r->empresa->nome }}</div>@endif</div></div>
                         </td>
-                        <td>{{ $r->espaco?->nome }}<div class="sub">{{ $r->sala?->nome }}</div></td>
+                        <td>{{ $r->espacos_nomes }}@if($r->itens->count() > 1)<div class="sub">{{ $r->itens->count() }} espaços</div>@endif</td>
                         <td class="mono nowrap">{{ $r->datas->first()?->data->format('d/m/Y') }}@if($r->datas->count() > 1)<div class="sub">+{{ $r->datas->count() - 1 }}</div>@endif</td>
                         <td class="right mono nowrap">{{ Formata::moeda((float) $r->valor_total) }}</td>
                         <td>

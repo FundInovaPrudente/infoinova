@@ -15,6 +15,23 @@
         </div>
     </div>
 
+            @if ($pedidoAberto && $espaco->podeReservar())
+                @php $jaTem = $pedidoAberto->itens->contains('espaco_id', $espaco->id); @endphp
+                <section class="card open-order" style="margin-bottom:18px">
+                    <div class="card-body" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+                        <div style="min-width:0;flex:1 1 320px">
+                            <div class="kind">Pedido em aberto · {{ $pedidoAberto->codigo }}</div>
+                            <b>{{ $pedidoAberto->tematica }}</b>
+                            <div class="small muted">{{ $pedidoAberto->espacos_nomes }} · {{ $pedidoAberto->datas->map(fn ($d) => $d->data->format('d/m'))->join(', ') }}</div>
+                        </div>
+                        <form method="POST" action="{{ route('reservar.itens.store', $pedidoAberto) }}">
+                            @csrf <input type="hidden" name="espaco" value="{{ $espaco->slug }}">
+                            <button class="btn btn-primary"><x-icon name="plus" /> {{ $jaTem ? 'Adicionar mais uma sala ao pedido' : 'Adicionar ao meu pedido' }}</button>
+                        </form>
+                    </div>
+                    <div class="card-foot small muted">Usa as mesmas datas, horários e dados do pedido. Se for um evento diferente, preencha o formulário abaixo para fazer uma reserva separada.</div>
+                </section>
+            @endif
     <div class="split split-wide">
         <div class="stack">
             @if ($fotos)

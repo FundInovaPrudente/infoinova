@@ -56,6 +56,39 @@ class ReservaOnline extends Eloquent
         return $this->belongsTo(Reserva::class);
     }
 
+    public function itens()
+    {
+        return $this->hasMany(ReservaOnlineItem::class)->orderBy('id');
+    }
+
+    /** Nome dos espaços do pedido: "Auditório + Espaço Coffee". */
+    public function getEspacosNomesAttribute(): string
+    {
+        $nomes = $this->itens->map(fn ($i) => $i->espaco?->nome)->filter();
+
+        return $nomes->isNotEmpty() ? $nomes->join(' + ') : (string) $this->espaco?->nome;
+    }
+
+    /** Pedido ainda pode receber ou perder espaços (antes de mandar o comprovante). */
+    public function getEditavelAttribute(): bool
+    {
+        return $this->status === 'pre_reserva';
+    }
+
+    public function recalcularTotal(): void
+    {
+        $this->load('itens');
+        $primeiro = $this->itens->first();
+        $this->update([
+            'valor_total' => $this->itens->sum(fn ($i) => (float) $i->valor_total),
+            'unidades' => $this->itens->sum(fn ($i) => (float) $i->unidades),
+            // colunas antigas apontam para o primeiro espaço do pedido
+            'espaco_id' => $primeiro?->espaco_id ?? $this->espaco_id,
+            'sala_id' => $primeiro?->sala_id ?? $this->sala_id,
+            'valor_unitario' => $primeiro?->valor_unitario ?? $this->valor_unitario,
+        ]);
+    }
+
     public function datas()
     {
         return $this->hasMany(ReservaOnlineData::class)->orderBy('data')->orderBy('horario_inicio');

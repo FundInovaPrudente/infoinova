@@ -6,6 +6,7 @@ use App\Models\DataAgenda;
 use App\Models\Espaco;
 use App\Models\Reserva;
 use App\Models\ReservaOnline;
+use App\Models\ReservaOnlineItem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -116,11 +117,119 @@ class ReservaOnlineServico
                 return $salaId;
             }
         }
-        $d = $datas[$ocupadaEm ?? 0];
+        $i = $ocupadaEm ?? 0;
+        $d = $datas[$i];
 
         throw ValidationException::withMessages([
-            "datas.$ocupadaEm.data" => 'Já está reservado em '.Formata::data($d['data']).' nesse horário. Escolha outro horário ou outra data.',
+            "datas.$i.data" => $espaco->nome.' já está reservado em '.Formata::data($d['data']).' nesse horário. Escolha outro horário ou outra data.',
         ]);
+    }
+
+    /** Quantas horas/períodos o espaço cobra para as datas do pedido. */
+    public static function unidadesPara(Espaco $espaco, Collection $datas): float
+    {
+        return round($datas->sum(function ($d) use ($espaco) {
+            $ini = substr($d['horario_inicio'], 0, 5);
+            $fim = substr($d['horario_termino'], 0, 5);
+            if ($espaco->cobranca === 'hora') {
+                return max(1, Carbon::parse($ini)->diffInMinutes(Carbon::parse($fim)) / 60);
+            }
+            if (! empty($d['periodo'])) {
+                return self::UNIDADES_PERIODO[$d['periodo']] ?? 1;
+            }
+            // horário livre num espaço cobrado por período: conta os turnos que o horário ocupa
+            $turnos = collect(['manha', 'tarde', 'noite'])
+                ->filter(fn ($p) => $ini < config("infoinova.periodos.$p.fim") && config("infoinova.periodos.$p.inicio") < $fim)
+                ->count();
+
+            return max(1, $turnos);
+        }), 2);
+    }
+
+    /** As datas de um pedido no formato usado pelas regras. */
+    public static function datasDoPedido(ReservaOnline $ro): Collection
+    {
+        return $ro->datas()->get()->map(fn ($d) => [
+            'data' => $d->data->toDateString(),
+            'periodo' => $d->periodo,
+            'horario_inicio' => substr($d->horario_inicio, 0, 5),
+            'horario_termino' => substr($d->horario_termino, 0, 5),
+        ])->values();
+    }
+
+    /** Coloca mais um espaço no pedido, com as mesmas datas e horários. */
+    public static function adicionarItem(ReservaOnline $ro, Espaco $espaco): ReservaOnlineItem
+    {
+        return DB::transaction(function () use ($ro, $espaco) {
+            Espaco::whereKey($espaco->id)->lockForUpdate()->first();
+            $ro = ReservaOnline::lockForUpdate()->findOrFail($ro->id);
+            if (! $ro->editavel) {
+                throw ValidationException::withMessages(['espaco' => 'Este pedido não aceita mais espaços: o comprovante já foi enviado ou a reserva foi encerrada.']);
+            }
+            if (! $espaco->podeReservar()) {
+                throw ValidationException::withMessages(['espaco' => $espaco->nome.' não está disponível para reserva online.']);
+            }
+            $datas = self::datasDoPedido($ro);
+            try {
+                $salaId = self::escolherSala($espaco, $datas);
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages(['espaco' => collect($e->errors())->flatten()->first()]);
+            }
+            $unidades = self::unidadesPara($espaco, $datas);
+            $item = $ro->itens()->create([
+                'espaco_id' => $espaco->id,
+                'sala_id' => $salaId,
+                'valor_unitario' => $espaco->valor,
+                'unidades' => $unidades,
+                'valor_total' => round($unidades * (float) $espaco->valor, 2),
+            ]);
+            $ro->recalcularTotal();
+
+            return $item;
+        });
+    }
+
+    public static function removerItem(ReservaOnline $ro, ReservaOnlineItem $item): void
+    {
+        if (! $ro->editavel || $item->reserva_online_id !== $ro->id) {
+            throw ValidationException::withMessages(['espaco' => 'Não dá para remover espaços deste pedido agora.']);
+        }
+        if ($ro->itens()->count() <= 1) {
+            throw ValidationException::withMessages(['espaco' => 'O pedido precisa ter ao menos um espaço. Para desistir de tudo, cancele a reserva.']);
+        }
+        $item->delete();
+        $ro->recalcularTotal();
+    }
+
+    /**
+     * Outros espaços que dá para somar ao pedido: disponibilidade e preço para as mesmas datas.
+     * @return Collection<object{espaco: Espaco, livre: bool, motivo: ?string, valor: float, unidades: float}>
+     */
+    public static function sugestoes(ReservaOnline $ro): Collection
+    {
+        $datas = self::datasDoPedido($ro);
+        $noPedido = $ro->itens->pluck('espaco_id')->all();
+
+        return Espaco::visiveis()->get()->filter(fn ($e) => $e->podeReservar())->map(function (Espaco $e) use ($datas, $noPedido) {
+            $livre = true;
+            $motivo = null;
+            try {
+                self::escolherSala($e, $datas);
+            } catch (ValidationException) {
+                $livre = false;
+                $motivo = 'Ocupado nesse horário';
+            }
+            $unidades = self::unidadesPara($e, $datas);
+
+            return (object) [
+                'espaco' => $e,
+                'livre' => $livre,
+                'motivo' => $motivo,
+                'ja_no_pedido' => in_array($e->id, $noPedido),
+                'unidades' => $unidades,
+                'valor' => round($unidades * (float) $e->valor, 2),
+            ];
+        })->sortBy(fn ($s) => [$s->ja_no_pedido ? 1 : 0, $s->livre ? 0 : 1, $s->espaco->ordem])->values();
     }
 
     /** Para o calendário do formulário: períodos livres e faixas ocupadas (quando todas as salas do espaço estão ocupadas). */
@@ -158,57 +267,65 @@ class ReservaOnlineServico
         return ['ocupados' => $faixas, 'periodos' => $periodos];
     }
 
-    /** Pagamento conferido: grava na agenda oficial (tabelas reservas + datas) e marca como confirmada. */
+    /** Pagamento conferido: grava cada espaço na agenda oficial (reservas + datas) e marca o pedido como confirmado. */
     public static function confirmar(ReservaOnline $ro): Reserva
     {
         return DB::transaction(function () use ($ro) {
-            $ro = ReservaOnline::lockForUpdate()->with(['datas', 'espaco', 'usuario'])->findOrFail($ro->id);
+            $ro = ReservaOnline::lockForUpdate()->with(['datas', 'itens.espaco', 'usuario'])->findOrFail($ro->id);
             if (! $ro->ativa) {
                 throw ValidationException::withMessages(['status' => 'Esta reserva não está mais aguardando confirmação.']);
             }
-            foreach ($ro->datas as $d) {
-                $ini = substr($d->horario_inicio, 0, 5);
-                $fim = substr($d->horario_termino, 0, 5);
-                if (! Disponibilidade::livre($ro->sala_id, $d->data->toDateString(), $ini, $fim, $ro->id)) {
-                    throw ValidationException::withMessages(['status' => 'A sala foi ocupada na agenda em '.$d->data->format('d/m/Y')." ($ini–$fim). Ajuste a agenda antes de confirmar."]);
+            foreach ($ro->itens as $item) {
+                foreach ($ro->datas as $d) {
+                    $ini = substr($d->horario_inicio, 0, 5);
+                    $fim = substr($d->horario_termino, 0, 5);
+                    if (! Disponibilidade::livre($item->sala_id, $d->data->toDateString(), $ini, $fim, $ro->id)) {
+                        throw ValidationException::withMessages(['status' => $item->espaco->nome.' foi ocupado na agenda em '.$d->data->format('d/m/Y')." ($ini–$fim). Ajuste a agenda antes de confirmar."]);
+                    }
                 }
             }
 
             $quem = Auth::user()?->nome ?? 'Sistema';
-            $reserva = Reserva::create([
-                'sala_id' => $ro->sala_id,
-                'tematica' => $ro->tematica,
-                'usuario_id' => $ro->usuario_id,
-                'empresa_id' => $ro->empresa_id,
-                'contato_nome' => $ro->contato_nome,
-                'contato_telefone' => $ro->contato_telefone,
-                'cedido' => 'NÃO',
-                'st_uso_proprio' => 'NÃO',
-                'st_pagamento' => 'confirmado',
-                'valor_reserva' => Formata::paraBanco((float) $ro->valor_unitario),
-                'valor_total' => Formata::paraBanco((float) $ro->valor_total),
-                'qtd_participantes' => $ro->qtd_participantes,
-                'observacoes' => mb_substr(trim('Reserva online '.$ro->codigo.'. '.$ro->observacoes), 0, 255),
-            ]);
-            foreach ($ro->datas as $d) {
-                DataAgenda::create([
-                    'reserva_id' => $reserva->id,
-                    'sala_id' => $ro->sala_id,
-                    'data' => $d->data->toDateString(),
-                    'periodo' => $d->periodo,
-                    'horario_inicio' => $d->periodo ? null : $d->horario_inicio,
-                    'horario_termino' => $d->periodo ? null : $d->horario_termino,
+            $varios = $ro->itens->count() > 1;
+            $primeira = null;
+            foreach ($ro->itens as $item) {
+                $reserva = Reserva::create([
+                    'sala_id' => $item->sala_id,
+                    'tematica' => $ro->tematica,
+                    'usuario_id' => $ro->usuario_id,
+                    'empresa_id' => $ro->empresa_id,
+                    'contato_nome' => $ro->contato_nome,
+                    'contato_telefone' => $ro->contato_telefone,
+                    'cedido' => 'NÃO',
+                    'st_uso_proprio' => 'NÃO',
+                    'st_pagamento' => 'confirmado',
+                    'valor_reserva' => Formata::paraBanco((float) $item->valor_unitario),
+                    'valor_total' => Formata::paraBanco((float) $item->valor_total),
+                    'qtd_participantes' => $ro->qtd_participantes,
+                    'observacoes' => mb_substr(trim('Reserva online '.$ro->codigo.($varios ? ' (pedido com '.$ro->itens->count().' espaços)' : '').'. '.$ro->observacoes), 0, 255),
                 ]);
+                foreach ($ro->datas as $d) {
+                    DataAgenda::create([
+                        'reserva_id' => $reserva->id,
+                        'sala_id' => $item->sala_id,
+                        'data' => $d->data->toDateString(),
+                        'periodo' => $d->periodo,
+                        'horario_inicio' => $d->periodo ? null : $d->horario_inicio,
+                        'horario_termino' => $d->periodo ? null : $d->horario_termino,
+                    ]);
+                }
+                $item->update(['reserva_id' => $reserva->id]);
+                $primeira ??= $reserva;
             }
             $ro->update([
                 'status' => 'confirmada',
                 'confirmada_em' => now(),
                 'confirmada_por' => $quem,
-                'reserva_id' => $reserva->id,
+                'reserva_id' => $primeira->id,
                 'expira_em' => null,
             ]);
 
-            return $reserva;
+            return $primeira;
         });
     }
 }

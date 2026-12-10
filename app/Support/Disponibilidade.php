@@ -19,11 +19,12 @@ class Disponibilidade
             ->get()
             ->map(fn ($d) => $d->intervalo());
 
+        // pré-reservas que ainda seguram a sala (qualquer espaço do pedido que use esta sala)
         $online = ReservaOnlineData::query()
             ->whereDate('data', $data)
-            ->whereHas('reservaOnline', fn ($q) => $q->where('sala_id', $salaId)
-                ->whereIn('status', ReservaOnline::ATIVOS)
-                ->when($ignorarReservaOnline, fn ($q) => $q->where('id', '!=', $ignorarReservaOnline)))
+            ->whereHas('reservaOnline', fn ($q) => $q->whereIn('status', ReservaOnline::ATIVOS)
+                ->when($ignorarReservaOnline, fn ($q) => $q->where('id', '!=', $ignorarReservaOnline))
+                ->whereHas('itens', fn ($i) => $i->where('sala_id', $salaId)))
             ->get()
             ->map(fn ($d) => [substr($d->horario_inicio, 0, 5), substr($d->horario_termino, 0, 5)]);
 

@@ -1,6 +1,6 @@
 @php use App\Support\Formata; @endphp
 <x-layout :title="'Reserva '.$ro->codigo">
-    <x-page-head :title="$ro->espaco->nome" :sub="'Reserva '.$ro->codigo.' · '.$ro->tematica" :crumbs="['Minhas reservas' => route('reservar.minhas')]">
+    <x-page-head :title="$ro->tematica" :sub="'Pedido '.$ro->codigo.' · '.$ro->espacos_nomes" :crumbs="['Minhas reservas' => route('reservar.minhas')]">
         <x-slot:actions>
             <span class="badge {{ $ro->status_cor }}">{{ $ro->status_label }}</span>
         </x-slot:actions>
@@ -8,6 +8,12 @@
 
     <div class="split split-wide">
         <div class="stack">
+            @include('portal._carrinho', ['podeEditar' => $ro->editavel && $ro->usuario_id === auth()->id()])
+
+            @if ($sugestoes->isNotEmpty())
+                @include('portal._sugestoes')
+            @endif
+
             @if ($ro->status === 'pre_reserva')
                 <section class="card">
                     <div class="card-head"><h2>Pague com Pix</h2><span class="hint">Guardamos o horário por mais <span class="countdown" data-expira="{{ $ro->expira_em->toIso8601String() }}"></span></span></div>
@@ -56,7 +62,7 @@
             @endif
 
             <section class="card">
-                <div class="card-head"><h2>Datas reservadas</h2><span class="hint">{{ $ro->sala?->nome }}</span></div>
+                <div class="card-head"><h2>Datas e horários</h2><span class="hint">Valem para todos os espaços do pedido</span></div>
                 <table class="table">
                     <thead><tr><th>Data</th><th>Horário</th><th>Período</th></tr></thead>
                     <tbody>
@@ -80,7 +86,7 @@
             <section class="card">
                 <div class="card-head"><h2>Resumo</h2></div>
                 <div class="card-body">
-                    <div class="summary-line"><span>{{ $ro->espaco->cobranca === 'hora' ? 'Horas' : 'Períodos' }}</span><span class="mono">{{ rtrim(rtrim(number_format((float) $ro->unidades, 2, ',', ''), '0'), ',') }} × {{ Formata::moeda((float) $ro->valor_unitario) }}</span></div>
+                    <div class="summary-line"><span>Espaços</span><span class="mono">{{ $ro->itens->count() }}</span></div>
                     <div class="summary-line"><span>Total</span><b class="mono" style="color:var(--ink)">{{ Formata::moeda((float) $ro->valor_total) }}</b></div>
                     <div class="summary-line"><span>Responsável</span><span>{{ $ro->contato_nome }}</span></div>
                     <div class="summary-line"><span>Telefone</span><span class="mono">{{ $ro->contato_telefone }}</span></div>

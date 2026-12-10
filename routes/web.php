@@ -36,6 +36,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/minhas-reservas/{reservaOnline}/comprovante', [ReservarController::class, 'enviarComprovante'])->name('reservar.comprovante');
         Route::get('/minhas-reservas/{reservaOnline}/comprovante', [ReservarController::class, 'verComprovante'])->name('reservar.comprovante.ver');
         Route::post('/minhas-reservas/{reservaOnline}/cancelar', [ReservarController::class, 'cancelar'])->name('reservar.cancelar');
+        Route::post('/minhas-reservas/{reservaOnline}/espacos', [ReservarController::class, 'adicionarItem'])->name('reservar.itens.store');
+        Route::delete('/minhas-reservas/{reservaOnline}/espacos/{item}', [ReservarController::class, 'removerItem'])->name('reservar.itens.destroy');
     });
 
     // Acompanhamento das reservas online (admin, gestor, eventos)

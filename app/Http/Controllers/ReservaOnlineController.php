@@ -18,7 +18,7 @@ class ReservaOnlineController extends Controller
         $status = $request->query('status', 'em_analise');
         $contagem = ReservaOnline::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
-        $reservas = ReservaOnline::with(['espaco', 'usuario', 'empresa', 'datas', 'sala'])
+        $reservas = ReservaOnline::with(['espaco', 'itens.espaco', 'usuario', 'empresa', 'datas', 'sala'])
             ->when($status !== 'todas', fn ($q) => $q->where('status', $status))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $t = '%'.$request->q.'%';
@@ -34,7 +34,7 @@ class ReservaOnlineController extends Controller
     public function show(ReservaOnline $reservaOnline)
     {
         ReservaOnline::expirarVencidas();
-        $reservaOnline->refresh()->load(['espaco', 'usuario.funcao', 'empresa', 'datas', 'sala', 'reserva']);
+        $reservaOnline->refresh()->load(['espaco', 'usuario.funcao', 'empresa', 'datas', 'sala', 'reserva', 'itens.espaco', 'itens.sala']);
 
         return view('reservas-online.show', ['ro' => $reservaOnline]);
     }
@@ -47,7 +47,9 @@ class ReservaOnlineController extends Controller
             return back()->with('erro', collect($e->errors())->flatten()->first());
         }
 
-        return back()->with('ok', "Pagamento confirmado. A reserva #{$reserva->id} já está na agenda.");
+        $n = $reservaOnline->itens()->count();
+
+        return back()->with('ok', $n > 1 ? "Pagamento confirmado. Os $n espaços já estão na agenda." : "Pagamento confirmado. A reserva #{$reserva->id} já está na agenda.");
     }
 
     public function cancelar(Request $request, ReservaOnline $reservaOnline)
