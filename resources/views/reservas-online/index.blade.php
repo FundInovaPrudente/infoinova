@@ -30,7 +30,7 @@
         </form>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th>Reserva</th><th>Cliente</th><th>Espaços</th><th>Datas</th><th class="right">Valor</th><th>Situação</th></tr></thead>
+                <thead><tr><th>Tetse</th><th>Cliente</th><th>Espaços</th><th>Datas</th><th class="right">Valor</th><th>Situação</th></tr></thead>
                 <tbody>
                 @forelse ($reservas as $r)
                     <tr class="row-link" data-href="{{ route('reservas-online.show', $r) }}">
