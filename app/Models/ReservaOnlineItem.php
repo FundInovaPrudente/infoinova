@@ -36,11 +36,25 @@ class ReservaOnlineItem extends Eloquent
         return $this->belongsTo(Reserva::class);
     }
 
+    public function getOpcaoInfoAttribute(): ?array
+    {
+        return $this->opcao ? $this->espaco?->opcao($this->opcao) : null;
+    }
+
+    public function getCobrancaAttribute(): string
+    {
+        return $this->opcao_info['cobranca'] ?? $this->espaco?->cobranca ?? 'periodo';
+    }
+
     public function getUnidadesTextoAttribute(): string
     {
         $n = rtrim(rtrim(number_format((float) $this->unidades, 2, ',', ''), '0'), ',');
-        $hora = $this->espaco?->cobranca === 'hora';
+        $um = (float) $this->unidades == 1;
 
-        return $n.' '.($hora ? ((float) $this->unidades == 1 ? 'hora' : 'horas') : ((float) $this->unidades == 1 ? 'período' : 'períodos'));
+        return $n.' '.match ($this->cobranca) {
+            'foto' => $um ? 'foto' : 'fotos',
+            'hora' => $um ? 'hora' : 'horas',
+            default => $um ? 'período' : 'períodos',
+        };
     }
 }

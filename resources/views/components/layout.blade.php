@@ -7,6 +7,7 @@
             ['reservar', 'reservar.catalogo', 'Reservar espaço', 'door', ['reservar.catalogo', 'reservar.espaco'], 'green'],
             ['reservar', 'reservar.minhas', 'Minhas reservas', 'clipboard', ['reservar.minhas', 'reservar.show'], 'blue'],
             ['reservas_online', 'reservas-online.index', 'Reservas online', 'inbox', ['reservas-online.*'], 'orange'],
+            ['minhas_impressoes', 'impressoes.minhas', 'Minhas impressões', 'printer', ['impressoes.minhas'], 'teal'],
         ],
         'Operação' => [
             ['inicio', 'inicio', 'Início', 'home', 'inicio', 'blue'],
@@ -15,6 +16,7 @@
             ['salas', 'salas.index', 'Salas', 'door', 'salas.*', 'orange'],
             ['eventos', 'eventos.index', 'Eventos', 'megaphone', 'eventos.*', 'pink'],
             ['visitas', 'visitas.index', 'Visitas técnicas', 'map', 'visitas.*', 'violet'],
+            ['impressoes', 'impressoes.index', 'Impressões', 'printer', 'impressoes.*', 'teal'],
         ],
         'Cadastros' => [
             ['usuarios', 'usuarios.index', 'Usuários', 'users', 'usuarios.*', 'blue'],
@@ -25,6 +27,7 @@
             ['abonos', 'abonos', 'Abonos', 'badge-check', 'abonos', 'green'],
         ],
         'Manutenção' => [
+            ['patrimonio', 'patrimonio.index', 'Patrimônio', 'package', 'patrimonio.*', 'violet'],
             ['vistorias', 'vistorias.index', 'Vistorias', 'shield', 'vistorias.*', 'teal'],
             ['os', 'ordens-servico.index', 'Ordens de serviço', 'wrench', 'ordens-servico.*', 'orange'],
         ],

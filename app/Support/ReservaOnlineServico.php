@@ -101,13 +101,14 @@ class ReservaOnlineServico
     }
 
     /** Primeira sala do espaço livre em todas as datas, ou erro dizendo qual data está ocupada. */
-    public static function escolherSala(Espaco $espaco, Collection $datas, ?int $ignorar = null): int
+    public static function escolherSala(Espaco $espaco, Collection $datas, ?int $ignorar = null, ?array $opcao = null): int
     {
         $ocupadaEm = null;
-        foreach ($espaco->salas as $salaId) {
+        $candidatas = $opcao ? [(int) $opcao['sala_id']] : $espaco->salas;
+        foreach ($candidatas as $salaId) {
             $livre = true;
             foreach ($datas as $i => $d) {
-                if (! Disponibilidade::livre($salaId, $d['data'], $d['horario_inicio'], $d['horario_termino'], $ignorar)) {
+                if (! Disponibilidade::livre($salaId, $d['data'], $d['horario_inicio'], $d['horario_termino'], $ignorar, $d['periodo'] ?? null)) {
                     $livre = false;
                     $ocupadaEm ??= $i;
                     break;
@@ -126,12 +127,17 @@ class ReservaOnlineServico
     }
 
     /** Quantas horas/períodos o espaço cobra para as datas do pedido. */
-    public static function unidadesPara(Espaco $espaco, Collection $datas): float
+    public static function unidadesPara(Espaco $espaco, Collection $datas, ?array $opcao = null, ?int $qtdFotos = null): float
     {
-        return round($datas->sum(function ($d) use ($espaco) {
+        $cobranca = $opcao['cobranca'] ?? $espaco->cobranca;
+        if ($cobranca === 'foto') {
+            return (float) max(1, (int) $qtdFotos);
+        }
+
+        return round($datas->sum(function ($d) use ($cobranca) {
             $ini = substr($d['horario_inicio'], 0, 5);
             $fim = substr($d['horario_termino'], 0, 5);
-            if ($espaco->cobranca === 'hora') {
+            if ($cobranca === 'hora') {
                 return max(1, Carbon::parse($ini)->diffInMinutes(Carbon::parse($fim)) / 60);
             }
             if (! empty($d['periodo'])) {
@@ -146,6 +152,63 @@ class ReservaOnlineServico
         }), 2);
     }
 
+    public static function valorUnitario(Espaco $espaco, ?array $opcao): float
+    {
+        return (float) ($opcao['valor'] ?? $espaco->valor);
+    }
+
+    /** Campos de um item (sala, opção, quantidade e valores) para o espaço e as datas. */
+    public static function montarItem(Espaco $espaco, Collection $datas, ?string $chaveOpcao = null, ?int $qtdFotos = null, ?int $ignorar = null): array
+    {
+        $opcao = $espaco->opcao($chaveOpcao);
+        if ($espaco->temOpcoes() && ! $opcao) {
+            throw ValidationException::withMessages(['opcao' => 'Escolha uma das opções de '.$espaco->nome.'.']);
+        }
+        if (($opcao['cobranca'] ?? null) === 'foto') {
+            // cliente: sempre o mínimo; equipe pode lançar mais, nunca menos
+            $min = (int) config('infoinova.reserva_online.min_fotos', 10);
+            if ($qtdFotos !== null && (int) $qtdFotos < $min) {
+                throw ValidationException::withMessages(['qtd_fotos' => "O mínimo é de $min fotos."]);
+            }
+            $qtdFotos = max($min, (int) $qtdFotos);
+        }
+        $salaId = self::escolherSala($espaco, $datas, $ignorar, $opcao);
+        $unidades = self::unidadesPara($espaco, $datas, $opcao, $qtdFotos);
+        $unit = self::valorUnitario($espaco, $opcao);
+
+        return [
+            'espaco_id' => $espaco->id,
+            'sala_id' => $salaId,
+            'opcao' => $opcao['chave'] ?? null,
+            'qtd_fotos' => ($opcao['cobranca'] ?? null) === 'foto' ? (int) $qtdFotos : null,
+            'valor_unitario' => $unit,
+            'unidades' => $unidades,
+            'valor_total' => round($unidades * $unit, 2),
+        ];
+    }
+
+    /**
+     * Troca a opção de um item (ex.: FotoLab sem → com fotógrafo) sem refazer a reserva.
+     * Cliente: só antes de enviar o comprovante. Equipe: enquanto não confirmada.
+     */
+    public static function alterarOpcao(ReservaOnline $ro, ReservaOnlineItem $item, string $chave, ?int $qtdFotos, bool $equipe = false): void
+    {
+        DB::transaction(function () use ($ro, $item, $chave, $qtdFotos, $equipe) {
+            $ro = ReservaOnline::lockForUpdate()->findOrFail($ro->id);
+            if ($item->reserva_online_id !== $ro->id || ! ($equipe ? $ro->ativa : $ro->editavel)) {
+                throw ValidationException::withMessages(['opcao' => 'Não dá para mudar a opção desta reserva agora.']);
+            }
+            $espaco = $item->espaco;
+            try {
+                $campos = self::montarItem($espaco, self::datasDoPedido($ro), $chave, $qtdFotos, $ro->id);
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages(['opcao' => collect($e->errors())->flatten()->first()]);
+            }
+            $item->update($campos);
+            $ro->recalcularTotal();
+        });
+    }
+
     /** As datas de um pedido no formato usado pelas regras. */
     public static function datasDoPedido(ReservaOnline $ro): Collection
     {
@@ -158,9 +221,9 @@ class ReservaOnlineServico
     }
 
     /** Coloca mais um espaço no pedido, com as mesmas datas e horários. */
-    public static function adicionarItem(ReservaOnline $ro, Espaco $espaco): ReservaOnlineItem
+    public static function adicionarItem(ReservaOnline $ro, Espaco $espaco, ?string $chaveOpcao = null, ?int $qtdFotos = null): ReservaOnlineItem
     {
-        return DB::transaction(function () use ($ro, $espaco) {
+        return DB::transaction(function () use ($ro, $espaco, $chaveOpcao, $qtdFotos) {
             Espaco::whereKey($espaco->id)->lockForUpdate()->first();
             $ro = ReservaOnline::lockForUpdate()->findOrFail($ro->id);
             if (! $ro->editavel) {
@@ -171,18 +234,11 @@ class ReservaOnlineServico
             }
             $datas = self::datasDoPedido($ro);
             try {
-                $salaId = self::escolherSala($espaco, $datas);
+                $campos = self::montarItem($espaco, $datas, $chaveOpcao, $qtdFotos);
             } catch (ValidationException $e) {
                 throw ValidationException::withMessages(['espaco' => collect($e->errors())->flatten()->first()]);
             }
-            $unidades = self::unidadesPara($espaco, $datas);
-            $item = $ro->itens()->create([
-                'espaco_id' => $espaco->id,
-                'sala_id' => $salaId,
-                'valor_unitario' => $espaco->valor,
-                'unidades' => $unidades,
-                'valor_total' => round($unidades * (float) $espaco->valor, 2),
-            ]);
+            $item = $ro->itens()->create($campos);
             $ro->recalcularTotal();
 
             return $item;
@@ -213,13 +269,14 @@ class ReservaOnlineServico
         return Espaco::visiveis()->get()->filter(fn ($e) => $e->podeReservar())->map(function (Espaco $e) use ($datas, $noPedido) {
             $livre = true;
             $motivo = null;
+            $opcao = $e->opcao(null);
             try {
-                self::escolherSala($e, $datas);
+                self::escolherSala($e, $datas, null, $opcao);
             } catch (ValidationException) {
                 $livre = false;
                 $motivo = 'Ocupado nesse horário';
             }
-            $unidades = self::unidadesPara($e, $datas);
+            $unidades = self::unidadesPara($e, $datas, $opcao, 1);
 
             return (object) [
                 'espaco' => $e,
@@ -227,7 +284,8 @@ class ReservaOnlineServico
                 'motivo' => $motivo,
                 'ja_no_pedido' => in_array($e->id, $noPedido),
                 'unidades' => $unidades,
-                'valor' => round($unidades * (float) $e->valor, 2),
+                'valor' => round($unidades * self::valorUnitario($e, $opcao), 2),
+                'opcao' => $opcao,
             ];
         })->sortBy(fn ($s) => [$s->ja_no_pedido ? 1 : 0, $s->livre ? 0 : 1, $s->espaco->ordem])->values();
     }
@@ -259,12 +317,14 @@ class ReservaOnlineServico
 
         $periodos = [];
         foreach (config('infoinova.periodos') as $k => $p) {
-            $livreEmAlguma = collect($espaco->salas)->contains(fn ($s) => Disponibilidade::livre($s, $data, $p['inicio'], $p['fim']));
+            $livreEmAlguma = collect($espaco->salas)->contains(fn ($s) => Disponibilidade::livre($s, $data, $p['inicio'], $p['fim'], null, $k));
             $passou = Carbon::parse($data)->isToday() && $p['inicio'] <= now()->format('H:i');
             $periodos[$k] = $livreEmAlguma && ! $passou;
         }
 
-        return ['ocupados' => $faixas, 'periodos' => $periodos];
+        $diaTodo = $faixas === [[$cfg['abre'], $cfg['fecha']]];
+
+        return ['ocupados' => $faixas, 'periodos' => $periodos, 'dia_todo' => $diaTodo];
     }
 
     /** Pagamento conferido: grava cada espaço na agenda oficial (reservas + datas) e marca o pedido como confirmado. */
@@ -279,7 +339,7 @@ class ReservaOnlineServico
                 foreach ($ro->datas as $d) {
                     $ini = substr($d->horario_inicio, 0, 5);
                     $fim = substr($d->horario_termino, 0, 5);
-                    if (! Disponibilidade::livre($item->sala_id, $d->data->toDateString(), $ini, $fim, $ro->id)) {
+                    if (! Disponibilidade::livre($item->sala_id, $d->data->toDateString(), $ini, $fim, $ro->id, $d->periodo)) {
                         throw ValidationException::withMessages(['status' => $item->espaco->nome.' foi ocupado na agenda em '.$d->data->format('d/m/Y')." ($ini–$fim). Ajuste a agenda antes de confirmar."]);
                     }
                 }
@@ -302,7 +362,9 @@ class ReservaOnlineServico
                     'valor_reserva' => Formata::paraBanco((float) $item->valor_unitario),
                     'valor_total' => Formata::paraBanco((float) $item->valor_total),
                     'qtd_participantes' => $ro->qtd_participantes,
-                    'observacoes' => mb_substr(trim('Reserva online '.$ro->codigo.($varios ? ' (pedido com '.$ro->itens->count().' espaços)' : '').'. '.$ro->observacoes), 0, 255),
+                    'observacoes' => mb_substr(trim('Reserva online '.$ro->codigo.($varios ? ' (pedido com '.$ro->itens->count().' espaços)' : '').'.'
+                        .($item->opcao_info ? ' '.$item->opcao_info['nome'].($item->qtd_fotos ? " ({$item->qtd_fotos} fotos)" : '').'.' : '')
+                        .' '.$ro->observacoes), 0, 255),
                 ]);
                 foreach ($ro->datas as $d) {
                     DataAgenda::create([

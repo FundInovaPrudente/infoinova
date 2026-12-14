@@ -200,8 +200,14 @@ $$('[data-calc-dias]').forEach((form) => {
 // Reserva online: linhas de datas, disponibilidade e total em tempo real
 // ---------------------------------------------------------------------------
 $$('[data-reserva-form]').forEach((form) => {
-    const modo = form.dataset.cobranca; // 'periodo' | 'hora'
-    const valor = parseFloat(form.dataset.valor || '0');
+    const modo = form.dataset.cobranca; // 'periodo' | 'hora' (como escolher o horário)
+    const valorBase = parseFloat(form.dataset.valor || '0');
+    // Espaços com opções (FotoLab com/sem fotógrafo): o valor e a forma de cobrar vêm da opção
+    const opcao = () => $('input[data-opcao]:checked', form);
+    const valorAtual = () => (opcao() ? parseFloat(opcao().dataset.valor) : valorBase);
+    const porFoto = () => opcao()?.dataset.cobranca === 'foto';
+    const fotosBox = $('[data-fotos]', form);
+    const unidLabel = $('[data-unidades-label]');
     const urlDisp = form.dataset.disponibilidade;
     const rowsBox = $('.res-rows', form);
     const tpl = $('template', form);
@@ -221,16 +227,22 @@ $$('[data-reserva-form]').forEach((form) => {
         return (minutos(f) - minutos(i)) / 60;
     };
     const recalcular = () => {
+        const valor = valorAtual();
+        const foto = porFoto();
+        if (fotosBox) fotosBox.hidden = !foto;
         let total = 0;
         $$('[data-row]', rowsBox).forEach((row) => {
             const u = unidadesDa(row);
             total += u;
             const p = $('[data-row-price]', row);
-            p.textContent = u ? brl(u * valor) : '';
+            p.textContent = u && !foto ? brl(u * valor) : '';
         });
+        if (foto) total = Math.max(1, parseInt(form.elements.qtd_fotos?.value || '0', 10) || 0);
+        if (unidLabel) unidLabel.textContent = foto ? 'Fotos' : (modo === 'hora' ? 'Horas' : 'Períodos');
         if (unidEl) unidEl.textContent = total.toLocaleString('pt-BR');
         if (totalEl) totalEl.textContent = brl(total * valor);
     };
+    form.addEventListener('input', (e) => { if (e.target.name === 'qtd_fotos') recalcular(); });
 
     const carregarDisponibilidade = async (row) => {
         const data = $('[data-date]', row).value;
@@ -241,15 +253,26 @@ $$('[data-reserva-form]').forEach((form) => {
             const url = new URL(urlDisp, window.location.origin);
             url.searchParams.set('data', data);
             const r = await (await fetch(url, { headers: { Accept: 'application/json' } })).json();
+            const escolha = $('.periods, .hours', row);
+            row.classList.toggle('dia-todo', !!r.dia_todo);
+            if (escolha) escolha.hidden = !!r.dia_todo;
             if (modo === 'periodo') {
                 $$('input[type=radio]', row).forEach((inp) => {
-                    const livre = r.periodos[inp.value] !== false;
+                    const livre = !r.dia_todo && r.periodos[inp.value] !== false;
+                    const small = $('small', inp.nextElementSibling);
+                    if (small) { small.dataset.hora ??= small.textContent; small.textContent = livre ? small.dataset.hora : (inp.value === 'todos' ? 'indisponível' : 'ocupado'); }
                     inp.disabled = !livre;
                     if (!livre && inp.checked) inp.checked = false;
                 });
+            } else if (r.dia_todo) {
+                $$('[data-ini], [data-fim]', row).forEach((s) => { s.value = ''; });
             }
-            if (r.ocupados.length) {
-                busy.innerHTML = 'Já ocupado neste dia: <b>' + r.ocupados.map((o) => o[0] + '–' + o[1]).join(', ') + '</b>';
+            const faixas = r.ocupados.map((o) => o[0] + '–' + o[1]).join(', ');
+            if (r.dia_todo) {
+                busy.innerHTML = '<b>Dia inteiro já reservado.</b> Nenhum horário disponível nesta data — escolha outro dia.';
+            } else if (r.ocupados.length) {
+                busy.innerHTML = 'Já ocupado neste dia: <b>' + faixas + '</b>. Os outros horários estão livres'
+                    + (modo === 'periodo' && r.periodos.todos === false ? ', mas não é possível reservar o dia inteiro.' : '.');
             } else {
                 busy.textContent = 'Dia todo livre.';
             }
@@ -274,6 +297,7 @@ $$('[data-reserva-form]').forEach((form) => {
     };
 
     form.addEventListener('change', (e) => {
+        if (e.target.matches('[data-opcao]')) { recalcular(); return; }
         const row = e.target.closest('[data-row]');
         if (!row) return;
         if (e.target.matches('[data-date]')) carregarDisponibilidade(row);
@@ -343,4 +367,169 @@ $$('[data-tipo-cadastro]').forEach((form) => {
     };
     form.addEventListener('change', (e) => { if (e.target.name === 'tipo') sync(); });
     sync();
+});
+
+// ---------------------------------------------------------------------------
+// Impressões: cota da empresa ao vivo enquanto a recepção registra
+// ---------------------------------------------------------------------------
+$$('[data-impressao]').forEach((form) => {
+    const empresa = form.querySelector('#f_empresa_id');
+    const nomeEmpresa = form.querySelector('#f_empresa_id_texto');
+    const folhas = form.elements.folhas;
+    const data = form.elements.data;
+    const pessoas = $('[data-pessoas]', form);
+    const live = $('[data-live]', form);
+    let atual = null;
+
+    const pinta = (chave, usado, limite) => {
+        const box = $(`[data-cota="${chave}"]`, form);
+        box.classList.remove('cota-ok', 'cota-warn', 'cota-bad');
+        box.classList.add(usado > limite ? 'cota-bad' : (usado >= limite * 0.8 ? 'cota-warn' : 'cota-ok'));
+        $('b', box).textContent = usado;
+        $('.cota-bar span', box).style.width = Math.min(100, Math.round((usado / limite) * 100)) + '%';
+    };
+    const atualiza = () => {
+        if (!atual) { live.hidden = true; return; }
+        const n = Math.max(0, parseInt(folhas.value || '0', 10));
+        const dia = atual.uso.dia + n, mes = atual.uso.mes + n;
+        pinta('dia', dia, atual.limites.dia);
+        pinta('mes', mes, atual.limites.mes);
+        $('[data-live-nome]', form).textContent = nomeEmpresa.value;
+        const aviso = $('[data-live-aviso]', form);
+        const passou = [];
+        if (dia > atual.limites.dia) passou.push(`o limite do dia (${atual.limites.dia})`);
+        if (mes > atual.limites.mes) passou.push(`o limite do mês (${atual.limites.mes})`);
+        aviso.innerHTML = passou.length
+            ? `<span style="color:var(--bad)">Passa ${passou.join(' e ')}. Dá para registrar como excedente.</span>`
+            : `<span class="muted">Ainda restam ${atual.limites.dia - dia} hoje e ${atual.limites.mes - mes} no mês.</span>`;
+        live.hidden = false;
+    };
+    const carrega = async () => {
+        if (!empresa.value) { atual = null; atualiza(); pessoas.innerHTML = '<option value="">Escolha a empresa primeiro</option>'; return; }
+        const url = new URL(form.dataset.uso, window.location.origin);
+        url.searchParams.set('empresa_id', empresa.value);
+        if (data.value) url.searchParams.set('data', data.value);
+        atual = await (await fetch(url, { headers: { Accept: 'application/json' } })).json();
+        const antes = pessoas.dataset.old || pessoas.value;
+        pessoas.innerHTML = '<option value="">' + (atual.pessoas.length ? 'Escolha a pessoa…' : 'Ninguém cadastrado nesta empresa') + '</option>'
+            + atual.pessoas.map((p) => `<option value="${p.id}">${p.nome.replace(/</g, '&lt;')}</option>`).join('');
+        if (antes) pessoas.value = antes;
+        pessoas.dataset.old = '';
+        atualiza();
+    };
+
+    empresa.addEventListener('change', carrega);
+    data.addEventListener('change', carrega);
+    folhas.addEventListener('input', atualiza);
+    form.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-step]');
+        if (!b) return;
+        folhas.value = Math.max(1, (parseInt(folhas.value || '0', 10) || 0) + parseInt(b.dataset.step, 10));
+        atualiza();
+    });
+    if (empresa.value) carrega();
+    if (!empresa.value) nomeEmpresa.focus();
+});
+
+// Trocar opção de um espaço no pedido: campo de fotos só para a opção cobrada por foto
+$$('[data-swap]').forEach((f) => {
+    const sel = $('[data-swap-opcao]', f), fotos = $('[data-swap-fotos]', f);
+    const sync = () => { fotos.hidden = sel.selectedOptions[0]?.dataset.cobranca !== 'foto'; };
+    sel.addEventListener('change', sync);
+    sync();
+});
+
+// ---------------------------------------------------------------------------
+// Vários dias seguidos: gera uma linha por dia, copiando o período/horário da 1ª linha
+// ---------------------------------------------------------------------------
+const diasEntre = (de, ate, soUteis) => {
+    const out = [];
+    const d = new Date(de + 'T12:00:00'), fim = new Date(ate + 'T12:00:00');
+    while (d <= fim && out.length < 400) {
+        const dow = d.getDay();
+        if (!soUteis || (dow !== 0 && dow !== 6)) out.push(d.toISOString().slice(0, 10));
+        d.setDate(d.getDate() + 1);
+    }
+    return out;
+};
+const fmtDia = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+
+/**
+ * Liga o painel "Vários dias seguidos" de um formulário.
+ * gerar(datas) recria as linhas; cada formulário diz como.
+ */
+const ligarIntervalo = (scope, gerar) => {
+    const box = $('[data-range]', scope);
+    if (!box) return;
+    const de = $('[data-range-de]', box), ate = $('[data-range-ate]', box), uteis = $('[data-range-uteis]', box);
+    const prev = $('[data-range-preview]', box), aplicar = $('[data-range-apply]', box);
+    const max = parseInt(box.dataset.max || '31', 10);
+    let dias = [];
+    const atualiza = () => {
+        dias = de.value && ate.value && ate.value >= de.value ? diasEntre(de.value, ate.value, uteis.checked) : [];
+        aplicar.disabled = !dias.length || dias.length > max;
+        if (!de.value || !ate.value) prev.textContent = 'Escolha o primeiro e o último dia.';
+        else if (ate.value < de.value) prev.innerHTML = '<span style="color:var(--bad)">O último dia precisa ser depois do primeiro.</span>';
+        else if (!dias.length) prev.textContent = 'Nenhum dia útil nesse intervalo.';
+        else if (dias.length > max) prev.innerHTML = `<span style="color:var(--bad)">São ${dias.length} dias; o máximo por reserva é ${max}.</span>`;
+        else prev.innerHTML = `<b>${dias.length} ${dias.length === 1 ? 'dia' : 'dias'}:</b> ` + (dias.length <= 10 ? dias.map(fmtDia).join(', ') : `${fmtDia(dias[0])} a ${fmtDia(dias[dias.length - 1])}`);
+    };
+    [de, ate, uteis].forEach((el) => el.addEventListener('change', atualiza));
+    de.addEventListener('change', () => { if (!ate.value || ate.value < de.value) { ate.value = de.value; } ate.min = de.value; atualiza(); });
+    scope.addEventListener('click', (e) => {
+        if (e.target.closest('[data-range-open]')) {
+            box.hidden = !box.hidden;
+            const primeira = $('input[type=date]:not([data-range-de]):not([data-range-ate])', scope);
+            if (!box.hidden && !de.value && primeira?.value) { de.value = primeira.value; ate.min = de.value; }
+            if (!box.hidden) de.focus();
+            atualiza();
+        }
+        if (e.target.closest('[data-range-close]')) box.hidden = true;
+        if (e.target.closest('[data-range-apply]') && dias.length) {
+            gerar(dias);
+            box.hidden = true;
+        }
+    });
+};
+
+// Reserva online
+$$('[data-reserva-form]').forEach((form) => {
+    const rowsBox = $('.res-rows', form);
+    const tpl = $('template', form);
+    let seq = 1000;
+    ligarIntervalo(form, (dias) => {
+        const modelo = $('[data-row]', rowsBox);
+        const periodo = modelo && $('input[type=radio]:checked', modelo)?.value;
+        const ini = modelo && $('[data-ini]', modelo)?.value, fim = modelo && $('[data-fim]', modelo)?.value;
+        rowsBox.innerHTML = '';
+        dias.forEach((dia) => {
+            rowsBox.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', 'r' + (seq++)));
+            const row = $$('[data-row]', rowsBox).pop();
+            $('[data-date]', row).value = dia;
+            if (periodo) { const r = $(`input[value="${periodo}"]`, row); if (r) r.checked = true; }
+            if (ini && $('[data-ini]', row)) $('[data-ini]', row).value = ini;
+            if (fim && $('[data-fim]', row)) $('[data-fim]', row).value = fim;
+            $('[data-date]', row).dispatchEvent(new Event('change', { bubbles: true })); // consulta a disponibilidade e recalcula
+        });
+    });
+});
+
+// Cadastro interno de reservas e visitas
+$$('[data-date-rows]').forEach((wrap) => {
+    const rows = $('.date-rows', wrap);
+    const tpl = $('template', wrap);
+    let seq = 1000;
+    ligarIntervalo(wrap, (dias) => {
+        const modelo = $('.date-row', rows);
+        const campos = modelo ? $$('select[data-field], input[type=time][data-field]', modelo).map((el) => [el.dataset.field, el.value]) : [];
+        rows.innerHTML = '';
+        dias.forEach((dia) => {
+            rows.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', 'r' + (seq++)));
+            const row = $$('.date-row', rows).pop();
+            $('input[type=date]', row).value = dia;
+            campos.forEach(([f, v]) => { const el = $(`[data-field="${f}"]`, row); if (el) el.value = v; });
+            const per = $('[data-periodo]', row);
+            if (per) per.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
 });

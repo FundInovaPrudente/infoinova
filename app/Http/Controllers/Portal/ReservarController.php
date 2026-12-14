@@ -68,6 +68,8 @@ class ReservarController extends Controller
             'contato_telefone' => 'required|string|max:45',
             'observacoes' => 'nullable|string|max:1000',
             'datas' => "required|array|min:1|max:$max",
+            'opcao' => 'nullable|string|max:40',
+            'qtd_fotos' => 'nullable|integer|min:1|max:5000',
             'termo' => 'accepted',
         ], [
             'tematica.required' => 'Conte o nome ou o tema do evento.',
@@ -81,9 +83,8 @@ class ReservarController extends Controller
         $ro = DB::transaction(function () use ($espaco, $datas, $v, $request) {
             // trava os espaços para duas pessoas não pegarem o mesmo horário ao mesmo tempo
             Espaco::whereKey($espaco->id)->lockForUpdate()->first();
-            $salaId = ReservaOnlineServico::escolherSala($espaco, $datas);
-            $unidades = ReservaOnlineServico::unidadesPara($espaco, $datas);
-            $total = round($unidades * (float) $espaco->valor, 2);
+            // com fotógrafo: o cliente sempre reserva o mínimo de fotos (o resto é acertado na recepção)
+            $item = ReservaOnlineServico::montarItem($espaco, $datas, $v['opcao'] ?? null, null);
             $usuario = $request->user();
 
             $ro = ReservaOnline::create([
@@ -91,25 +92,19 @@ class ReservarController extends Controller
                 'usuario_id' => $usuario->id,
                 'empresa_id' => $usuario->empresa_id,
                 'espaco_id' => $espaco->id,
-                'sala_id' => $salaId,
+                'sala_id' => $item['sala_id'],
                 'status' => 'pre_reserva',
                 'tematica' => $v['tematica'],
                 'qtd_participantes' => $v['qtd_participantes'] ?? null,
                 'observacoes' => $v['observacoes'] ?? null,
                 'contato_nome' => $v['contato_nome'],
                 'contato_telefone' => $v['contato_telefone'],
-                'valor_unitario' => $espaco->valor,
-                'unidades' => $unidades,
-                'valor_total' => $total,
+                'valor_unitario' => $item['valor_unitario'],
+                'unidades' => $item['unidades'],
+                'valor_total' => $item['valor_total'],
                 'expira_em' => now()->addHours(config('infoinova.reserva_online.prazo_horas')),
             ]);
-            $ro->itens()->create([
-                'espaco_id' => $espaco->id,
-                'sala_id' => $salaId,
-                'valor_unitario' => $espaco->valor,
-                'unidades' => $unidades,
-                'valor_total' => $total,
-            ]);
+            $ro->itens()->create($item);
             foreach ($datas as $d) {
                 $ro->datas()->create(collect($d)->except('unidades')->all());
             }
@@ -157,6 +152,20 @@ class ReservarController extends Controller
 
         return redirect()->route('reservar.show', $reservaOnline)
             ->with('ok', $espaco->nome.' adicionado ao pedido (+ '.\App\Support\Formata::moeda((float) $item->valor_total).'). O Pix já foi atualizado com o novo total.');
+    }
+
+    /** Troca a opção de um espaço do pedido (ex.: FotoLab com ou sem fotógrafo) sem refazer a reserva. */
+    public function alterarOpcao(Request $request, ReservaOnline $reservaOnline, ReservaOnlineItem $item)
+    {
+        abort_unless($reservaOnline->usuario_id === $request->user()->id, 403);
+        $v = $request->validate(['opcao' => 'required|string|max:40', 'qtd_fotos' => 'nullable|integer|min:1|max:5000']);
+        try {
+            ReservaOnlineServico::alterarOpcao($reservaOnline, $item, $v['opcao'], null);
+        } catch (ValidationException $e) {
+            return back()->with('erro', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('ok', 'Opção atualizada. O Pix já está com o novo total.');
     }
 
     public function removerItem(Request $request, ReservaOnline $reservaOnline, ReservaOnlineItem $item)

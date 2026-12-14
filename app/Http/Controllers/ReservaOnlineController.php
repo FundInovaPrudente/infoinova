@@ -66,6 +66,19 @@ class ReservaOnlineController extends Controller
         return back()->with('ok', 'Reserva cancelada e horário liberado.');
     }
 
+    /** A equipe troca a opção de um espaço (ex.: cliente esqueceu de pedir o fotógrafo). */
+    public function alterarOpcao(Request $request, ReservaOnline $reservaOnline, \App\Models\ReservaOnlineItem $item)
+    {
+        $v = $request->validate(['opcao' => 'required|string|max:40', 'qtd_fotos' => 'nullable|integer|min:1|max:5000']);
+        try {
+            ReservaOnlineServico::alterarOpcao($reservaOnline, $item, $v['opcao'], $v['qtd_fotos'] ?? null, equipe: true);
+        } catch (ValidationException $e) {
+            return back()->with('erro', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('ok', 'Opção alterada. Novo total: '.\App\Support\Formata::moeda((float) $reservaOnline->fresh()->valor_total).'. Se o cliente já pagou, combine a diferença com ele.');
+    }
+
     public function comprovante(ReservaOnline $reservaOnline)
     {
         abort_unless($reservaOnline->comprovante && Storage::disk('local')->exists($reservaOnline->comprovante), 404);

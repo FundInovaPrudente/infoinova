@@ -14,6 +14,7 @@ class Espaco extends Eloquent
 
     protected $casts = [
         'salas' => 'array',
+        'opcoes' => 'array',
         'fotos' => 'array',
         'reserva_online' => 'boolean',
         'ativo' => 'boolean',
@@ -37,7 +38,32 @@ class Espaco extends Eloquent
 
     public function getPrecoAttribute(): string
     {
+        if ($this->temOpcoes()) {
+            return collect($this->opcoes)->map(fn ($o) => self::precoOpcao($o))->join(' ou ');
+        }
         return Formata::moeda((float) $this->valor).($this->cobranca === 'hora' ? ' por hora' : ' por período');
+    }
+
+    public function temOpcoes(): bool
+    {
+        return ! empty($this->opcoes);
+    }
+
+    /** Uma opção pela chave (ex.: 'com_fotografo'), ou a primeira quando nenhuma é pedida. */
+    public function opcao(?string $chave): ?array
+    {
+        if (! $this->temOpcoes()) {
+            return null;
+        }
+
+        return collect($this->opcoes)->firstWhere('chave', $chave) ?? ($chave ? null : $this->opcoes[0]);
+    }
+
+    public static function precoOpcao(array $o): string
+    {
+        return Formata::moeda((float) $o['valor']).match ($o['cobranca']) {
+            'foto' => ' por foto', 'hora' => ' por hora', default => ' por período',
+        };
     }
 
     public function podeReservar(): bool

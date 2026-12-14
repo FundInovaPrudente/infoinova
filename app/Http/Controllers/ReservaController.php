@@ -72,8 +72,10 @@ class ReservaController extends Controller
     public function show(Reserva $reserva)
     {
         $reserva->load(['sala', 'datas.sala', 'empresa', 'usuario', 'setor', 'evento']);
+        $salasMesmoLocal = \App\Models\Sala::whereIn('id', \App\Support\Disponibilidade::mesmoLocal((int) $reserva->sala_id))
+            ->where('id', '!=', $reserva->sala_id)->get();
 
-        return view('reservas.show', compact('reserva'));
+        return view('reservas.show', compact('reserva', 'salasMesmoLocal'));
     }
 
     public function edit(Reserva $reserva)
@@ -99,6 +101,23 @@ class ReservaController extends Controller
         $reserva->delete();
 
         return redirect()->route('reservas.index')->with('ok', 'Reserva excluída.');
+    }
+
+    /**
+     * Troca a reserva para outra sala do mesmo lugar (ex.: FotoLab por hora ⇄ por foto,
+     * ou seja, sem ⇄ com fotógrafo) mantendo datas, responsável e valores.
+     */
+    public function trocarSala(Request $request, Reserva $reserva)
+    {
+        $grupo = \App\Support\Disponibilidade::mesmoLocal((int) $reserva->sala_id);
+        $v = $request->validate(['sala_id' => ['required', 'integer', Rule::in($grupo)]], ['sala_id.in' => 'Essa sala não é do mesmo local.']);
+        DB::transaction(function () use ($reserva, $v) {
+            $reserva->update(['sala_id' => $v['sala_id']]);
+            DataAgenda::where('reserva_id', $reserva->id)->update(['sala_id' => $v['sala_id']]);
+        });
+        $nome = \App\Models\Sala::find($v['sala_id'])->nome;
+
+        return back()->with('ok', "Reserva trocada para {$nome}. Confira o valor, se mudou.");
     }
 
     public function cancelarData(Reserva $reserva, DataAgenda $data)
@@ -193,17 +212,23 @@ class ReservaController extends Controller
             if ($d['st_cancelamento']) {
                 continue;
             }
-            $novo = (new DataAgenda($d))->intervalo();
+            $novo = \App\Support\Disponibilidade::faixa($d['periodo'] ?? null, ...(new DataAgenda($d))->intervalo());
             $outros = DataAgenda::with('reserva')
-                ->where('sala_id', $salaId)->whereDate('data', $d['data'])
+                ->whereIn('sala_id', \App\Support\Disponibilidade::mesmoLocal($salaId))->whereDate('data', $d['data'])
                 ->where(fn ($q) => $q->whereNull('st_cancelamento')->orWhere('st_cancelamento', '!=', 'SIM'))
                 ->when($reserva, fn ($q) => $q->where(fn ($q) => $q->whereNull('reserva_id')->orWhere('reserva_id', '!=', $reserva->id)))
                 ->get();
             foreach ($outros as $o) {
                 [$ini, $fim] = $o->intervalo();
-                if ($novo[0] < $fim && $ini < $novo[1]) {
+                $faixa = \App\Support\Disponibilidade::faixa($o->periodo, $ini, $fim);
+                if ($novo[0] < $faixa[1] && $faixa[0] < $novo[1]) {
                     $quem = $o->reserva?->titulo ?? 'outra reserva';
-                    $erros["datas.$i.data"] = "Sala ocupada em ".Formata::data($d['data'])." ({$ini}–{$fim}): {$quem}.";
+                    $dia = Formata::data($d['data']);
+                    $erros["datas.$i.data"] = $faixa === \App\Support\Disponibilidade::DIA_TODO
+                        ? "Sala reservada o dia inteiro em {$dia}: {$quem}. Não dá para reservar nenhum horário nesse dia."
+                        : ($novo === \App\Support\Disponibilidade::DIA_TODO
+                            ? "Não dá para reservar o dia inteiro em {$dia}: a sala já tem reserva das {$ini} às {$fim} ({$quem})."
+                            : "Sala ocupada em {$dia} ({$ini}–{$fim}): {$quem}.");
                     break;
                 }
             }

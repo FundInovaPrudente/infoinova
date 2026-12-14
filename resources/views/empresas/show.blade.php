@@ -87,6 +87,16 @@
                     </dl>
                 </div>
             </section>
+            @if ($impressao)
+                @php $lim = \App\Models\Impressao::limites(); @endphp
+                <section class="card">
+                    <div class="card-head"><h2>Impressões</h2><a class="link small" href="{{ route('impressoes.index', ['visao' => 'historico', 'empresa' => $empresa->id]) }}">Histórico</a></div>
+                    <div class="card-body print-live-bars">
+                        <x-cota :usado="$impressao['dia']" :limite="$lim['dia']" rotulo="Hoje" />
+                        <x-cota :usado="$impressao['mes']" :limite="$lim['mes']" rotulo="No mês" />
+                    </div>
+                </section>
+            @endif
             <section class="card">
                 <div class="card-head"><h2>Setores</h2></div>
                 @if ($empresa->setores->isNotEmpty())

@@ -52,8 +52,9 @@ class EmpresaController extends Controller
             ->where('empresa_id', $empresa->id)->orderByDesc('id')->limit(10)->get();
         $totalReservas = Reserva::where('empresa_id', $empresa->id)->count();
         $modalidades = Modalidade::orderBy('modalidade')->pluck('modalidade', 'id');
+        $impressao = auth()->user()->pode('impressoes') ? \App\Models\Impressao::uso($empresa->id, today()) : null;
 
-        return view('empresas.show', compact('empresa', 'reservas', 'totalReservas', 'modalidades'));
+        return view('empresas.show', compact('empresa', 'reservas', 'totalReservas', 'modalidades', 'impressao'));
     }
 
     public function edit(Empresa $empresa)

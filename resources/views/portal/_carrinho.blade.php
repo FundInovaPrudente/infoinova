@@ -13,7 +13,11 @@
                 </div>
                 <div class="cart-info">
                     <b>{{ $item->espaco?->nome }}</b>
-                    <span class="small muted">{{ $item->sala?->nome }} · {{ $item->unidades_texto }} × {{ Formata::moeda((float) $item->valor_unitario) }}</span>
+                    @if ($item->opcao_info)<span class="option-tag">{{ $item->opcao_info['nome'] }}</span>@endif
+                    <span class="small muted">{{ $item->opcao_info ? '' : $item->sala?->nome.' · ' }}{{ $item->unidades_texto }} × {{ Formata::moeda((float) $item->valor_unitario) }}</span>
+                    @if ($podeEditar && $item->espaco?->temOpcoes())
+                        @include('portal._trocar-opcao', ['acao' => route('reservar.itens.opcao', [$ro, $item])])
+                    @endif
                 </div>
                 <div class="cart-price mono">{{ Formata::moeda((float) $item->valor_total) }}</div>
                 @if ($podeEditar && $ro->itens->count() > 1)

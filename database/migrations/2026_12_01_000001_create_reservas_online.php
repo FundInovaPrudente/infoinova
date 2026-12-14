@@ -91,7 +91,7 @@ return new class extends Migration
                 'fotos' => $fotos($slug, $nFotos), 'ordem' => $i + 1,
                 'reserva_online' => $slug !== 'coworking',
                 'motivo_sem_reserva' => $slug === 'coworking' ? 'Somente para eventos internos' : null,
-                'observacao_preco' => $slug === 'fotolab' ? 'Com nosso fotógrafo: R$ 3,00 por foto (fale com a equipe). A reserva online é para a cessão do estúdio a fotógrafos, por hora.' : null,
+                'observacao_preco' => $slug === 'fotolab' ? 'Com nosso fotógrafo: R$ 3,00 por foto (fale com a equipe). A reserva online é para o aluguel do estúdio a fotógrafos, por hora.' : null,
                 'created_at' => $agora, 'updated_at' => $agora,
             ]);
         }

@@ -57,6 +57,34 @@
                   data-reserva-form data-cobranca="{{ $espaco->cobranca }}" data-valor="{{ (float) $espaco->valor }}"
                   data-disponibilidade="{{ route('reservar.disponibilidade', $espaco) }}">
                 @csrf
+                @if ($espaco->temOpcoes())
+                    @php $opAtual = old('opcao', $espaco->opcoes[0]['chave']); @endphp
+                    <section class="card">
+                        <div class="card-head"><h2>Como vai ser o uso?</h2><span class="hint">Escolha uma opção</span></div>
+                        <div class="card-body">
+                            <div class="option-cards">
+                                @foreach ($espaco->opcoes as $o)
+                                    <label class="option-card">
+                                        <input type="radio" name="opcao" value="{{ $o['chave'] }}" data-opcao data-valor="{{ $o['valor'] }}" data-cobranca="{{ $o['cobranca'] }}" @checked($opAtual === $o['chave'])>
+                                        <span>
+                                            <b>{{ $o['nome'] }}</b>
+                                            <small>{{ $o['descricao'] }}</small>
+                                            <em>{{ \App\Models\Espaco::precoOpcao($o) }}</em>
+                                        </span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <div class="field" data-fotos style="margin-top:12px;max-width:260px" @if(collect($espaco->opcoes)->firstWhere('chave', $opAtual)['cobranca'] !== 'foto') hidden @endif>
+                                <label for="f_qtd_fotos">Quantidade de fotos</label>
+                                <input type="number" id="f_qtd_fotos" name="qtd_fotos" value="10" readonly tabindex="-1" class="input" style="pointer-events: none;">
+                                <div class="help">O valor final segue o número de fotos entregues que deve ser acertado com a recepção. <br>O mínimo de fotos é 10.</div>
+                                @error('qtd_fotos')<div class="error">{{ $message }}</div>@enderror
+                            </div>
+                            @error('opcao')<div class="error small" style="color:var(--bad)">{{ $message }}</div>@enderror
+                        </div>
+                    </section>
+                @endif
+
                 <section class="card">
                     <div class="card-head"><h2>1. Datas e horários</h2><span class="hint">{{ $espaco->cobranca === 'hora' ? 'Cobrança por hora · das '.$cfg['abre'].' às '.$cfg['fecha'] : 'Cobrança por período' }}</span></div>
                     <div class="card-body">
@@ -66,7 +94,11 @@
                             @endforeach
                         </div>
                         @foreach ($errors->get('datas*') as $msgs)@foreach ($msgs as $m)<div class="error small" style="color:var(--bad);margin-top:8px">{{ $m }}</div>@endforeach @endforeach
-                        <button type="button" class="btn btn-sm" style="margin-top:12px" data-add-row><x-icon name="plus" /> Adicionar outra data</button>
+                        <div class="actions" style="margin-top:12px">
+                            <button type="button" class="btn btn-sm" data-add-row><x-icon name="plus" /> Adicionar outra data</button>
+                            <button type="button" class="btn btn-sm" data-range-open><x-icon name="calendar" /> Vários dias seguidos</button>
+                        </div>
+                        @include('partials._intervalo', ['minData' => today()->toDateString()])
                         <template>@include('portal._linha', ['k' => '__i__', 'l' => []])</template>
                     </div>
                 </section>
@@ -97,9 +129,9 @@
                 <div class="card-head"><h2>Resumo</h2></div>
                 <div class="card-body">
                     <div class="summary-line"><span>Espaço</span><b style="color:var(--ink)">{{ $espaco->nome }}</b></div>
-                    <div class="summary-line"><span>Valor</span><span class="mono">{{ $espaco->preco }}</span></div>
+                    <div class="summary-line"><span>Valor</span><span class="mono" style="text-align:right">{!! $espaco->temOpcoes() ? collect($espaco->opcoes)->map(fn ($o) => e(\App\Models\Espaco::precoOpcao($o)))->join('<br>') : e($espaco->preco) !!}</span></div>
                     @if ($espaco->podeReservar() && $usuario)
-                        <div class="summary-line"><span>{{ $espaco->cobranca === 'hora' ? 'Horas' : 'Períodos' }}</span><span class="mono" data-total-unidades>0</span></div>
+                        <div class="summary-line"><span data-unidades-label>{{ $espaco->cobranca === 'hora' ? 'Horas' : 'Períodos' }}</span><span class="mono" data-total-unidades>0</span></div>
                         <div class="divider"></div>
                         <div class="muted small">Total</div>
                         <div class="total" data-total>R$ 0,00</div>

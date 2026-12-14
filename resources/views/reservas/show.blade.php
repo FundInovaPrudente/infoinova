@@ -45,6 +45,25 @@
         </div>
 
         <div class="stack">
+            @if ($salasMesmoLocal->isNotEmpty())
+                <section class="card">
+                    <div class="card-head"><h2>Mudar modalidade</h2></div>
+                    <div class="card-body stack" style="gap:8px">
+                        <p class="small muted">Mesmo local, outra forma de uso. Troca sem perder datas, responsável e pagamento.</p>
+                        @php
+                            // nome amigável da opção (ex.: "Com fotógrafo da Inova") a partir dos espaços da reserva online
+                            $nomesOpcao = \App\Models\Espaco::whereNotNull('opcoes')->get()->flatMap(fn ($e) => collect($e->opcoes))->pluck('nome', 'sala_id');
+                        @endphp
+                        @foreach ($salasMesmoLocal as $outra)
+                            <form method="POST" action="{{ route('reservas.trocar-sala', $reserva) }}" data-confirm="Trocar esta reserva para {{ $outra->nome }}?">
+                                @csrf <input type="hidden" name="sala_id" value="{{ $outra->id }}">
+                                <button class="btn" style="width:100%;height:auto;padding:7px 12px;flex-direction:column;gap:0">Mudar para {{ $outra->nome }}@if(isset($nomesOpcao[$outra->id]))<small class="muted" style="font-weight:400">{{ $nomesOpcao[$outra->id] }}</small>@endif</button>
+                            </form>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             <section class="card">
                 <div class="card-head"><h2>Responsável</h2></div>
                 <div class="card-body">

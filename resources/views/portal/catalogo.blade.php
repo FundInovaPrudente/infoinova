@@ -34,7 +34,11 @@
                     <h3>{{ $e->nome }}</h3>
                     <p>{{ $e->descricao }}</p>
                     <div class="space-meta">
-                        <span class="price">{{ \App\Support\Formata::moeda((float) $e->valor) }} <small>{{ $e->cobranca === 'hora' ? 'por hora' : 'por período' }}</small></span>
+                        @if ($e->temOpcoes())
+                            <span class="price" style="font-size:13px">{{ $e->preco }}</span>
+                        @else
+                            <span class="price">{{ \App\Support\Formata::moeda((float) $e->valor) }} <small>{{ $e->cobranca === 'hora' ? 'por hora' : 'por período' }}</small></span>
+                        @endif
                         @if ($e->podeReservar())
                             <span class="btn btn-primary btn-sm">Reservar</span>
                         @else

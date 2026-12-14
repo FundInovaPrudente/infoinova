@@ -38,6 +38,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/minhas-reservas/{reservaOnline}/cancelar', [ReservarController::class, 'cancelar'])->name('reservar.cancelar');
         Route::post('/minhas-reservas/{reservaOnline}/espacos', [ReservarController::class, 'adicionarItem'])->name('reservar.itens.store');
         Route::delete('/minhas-reservas/{reservaOnline}/espacos/{item}', [ReservarController::class, 'removerItem'])->name('reservar.itens.destroy');
+        Route::patch('/minhas-reservas/{reservaOnline}/espacos/{item}/opcao', [ReservarController::class, 'alterarOpcao'])->name('reservar.itens.opcao');
     });
 
     // Acompanhamento das reservas online (admin, gestor, eventos)
@@ -49,13 +50,38 @@ Route::middleware('auth')->group(function () {
         Route::get('/{reservaOnline}', [Controllers\ReservaOnlineController::class, 'show'])->whereNumber('reservaOnline')->name('show');
         Route::post('/{reservaOnline}/confirmar', [Controllers\ReservaOnlineController::class, 'confirmar'])->whereNumber('reservaOnline')->name('confirmar');
         Route::post('/{reservaOnline}/cancelar', [Controllers\ReservaOnlineController::class, 'cancelar'])->whereNumber('reservaOnline')->name('cancelar');
+        Route::patch('/{reservaOnline}/itens/{item}/opcao', [Controllers\ReservaOnlineController::class, 'alterarOpcao'])->whereNumber('reservaOnline')->name('itens.opcao');
         Route::get('/{reservaOnline}/comprovante', [Controllers\ReservaOnlineController::class, 'comprovante'])->whereNumber('reservaOnline')->name('comprovante');
+    });
+
+    // A empresa vê a própria cota de impressão
+    Route::middleware('modulo:minhas_impressoes')->get('/minhas-impressoes', [Controllers\ImpressaoController::class, 'minhas'])->name('impressoes.minhas');
+
+    // Controle de impressão das empresas (feito pela recepção)
+    Route::middleware('modulo:impressoes')->group(function () {
+        Route::get('/impressoes', [Controllers\ImpressaoController::class, 'index'])->name('impressoes.index');
+        Route::get('/impressoes/uso', [Controllers\ImpressaoController::class, 'uso'])->name('impressoes.uso');
+        Route::post('/impressoes', [Controllers\ImpressaoController::class, 'store'])->name('impressoes.store');
+        Route::delete('/impressoes/{impressao}', [Controllers\ImpressaoController::class, 'destroy'])->name('impressoes.destroy');
+    });
+
+    // Patrimônio: materiais de cada sala
+    Route::middleware('modulo:patrimonio')->prefix('patrimonio')->name('patrimonio.')->group(function () {
+        Route::get('/', [Controllers\PatrimonioController::class, 'index'])->name('index');
+        Route::get('/novo', [Controllers\PatrimonioController::class, 'create'])->name('create');
+        Route::post('/', [Controllers\PatrimonioController::class, 'store'])->name('store');
+        Route::get('/salas/{sala}', [Controllers\PatrimonioController::class, 'sala'])->name('sala');
+        Route::get('/materiais/{item}/editar', [Controllers\PatrimonioController::class, 'edit'])->name('edit');
+        Route::put('/materiais/{item}', [Controllers\PatrimonioController::class, 'update'])->name('update');
+        Route::patch('/materiais/{item}/estado', [Controllers\PatrimonioController::class, 'estado'])->name('estado');
+        Route::delete('/materiais/{item}', [Controllers\PatrimonioController::class, 'destroy'])->name('destroy');
     });
 
     Route::middleware('modulo:agenda')->get('/agenda', [Controllers\AgendaController::class, 'index'])->name('agenda');
 
     Route::middleware('modulo:reservas')->group(function () {
         Route::resource('reservas', Controllers\ReservaController::class);
+        Route::post('reservas/{reserva}/trocar-sala', [Controllers\ReservaController::class, 'trocarSala'])->name('reservas.trocar-sala');
         Route::patch('reservas/{reserva}/datas/{data}/cancelamento', [Controllers\ReservaController::class, 'cancelarData'])->name('reservas.datas.cancelar');
     });
 

@@ -1,7 +1,8 @@
 @php
     use App\Support\Formata;
     use App\Models\ReservaOnline;
-    $abas = ['em_analise' => 'Para conferir', 'pre_reserva' => 'Aguardando pagamento', 'confirmada' => 'Confirmadas', 'cancelada' => 'Canceladas', 'expirada' => 'Expiradas', 'todas' => 'Todas'];
+    $abas = ['em_analise' => '
+    ', 'pre_reserva' => 'Aguardando pagamento', 'confirmada' => 'Confirmadas', 'cancelada' => 'Canceladas', 'expirada' => 'Expiradas', 'todas' => 'Todas'];
 @endphp
 <x-layout title="Reservas online">
     <x-page-head title="Reservas online" sub="Pré-reservas feitas pelo site. Confira o Pix e confirme: a reserva entra na agenda na hora.">

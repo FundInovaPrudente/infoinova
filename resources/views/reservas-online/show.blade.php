@@ -60,7 +60,13 @@
                     <tbody>
                     @foreach ($ro->itens as $item)
                         <tr>
-                            <td class="primary">{{ $item->espaco?->nome }}</td>
+                            <td>
+                                <span class="primary">{{ $item->espaco?->nome }}</span>
+                                @if ($item->opcao_info)<div><span class="option-tag">{{ $item->opcao_info['nome'] }}</span></div>@endif
+                                @if ($ro->ativa && $item->espaco?->temOpcoes())
+                                    @include('portal._trocar-opcao', ['acao' => route('reservas-online.itens.opcao', [$ro, $item]), 'equipe' => true])
+                                @endif
+                            </td>
                             <td>{{ $item->sala?->nome }}</td>
                             <td class="mono">{{ $item->unidades_texto }}</td>
                             <td class="right mono">{{ Formata::moeda((float) $item->valor_total) }}</td>

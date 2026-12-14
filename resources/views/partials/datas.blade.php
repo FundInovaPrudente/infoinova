@@ -16,6 +16,10 @@
     @foreach ($errors->get('datas*') as $campo => $msgs)
         @foreach ($msgs as $m)<div class="field"><div class="error">{{ $m }}</div></div>@endforeach
     @endforeach
-    <button type="button" class="btn btn-sm" style="margin-top:10px" data-add-date><x-icon name="plus" /> Adicionar data</button>
+    <div class="actions" style="margin-top:10px">
+        <button type="button" class="btn btn-sm" data-add-date><x-icon name="plus" /> Adicionar data</button>
+        <button type="button" class="btn btn-sm" data-range-open><x-icon name="calendar" /> Vários dias seguidos</button>
+    </div>
+    @include('partials._intervalo')
     <template>@include('partials._data-linha', ['k' => '__i__', 'd' => (object) []])</template>
 </div>
