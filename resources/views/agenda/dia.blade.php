@@ -22,7 +22,7 @@
                     @foreach ($linhas as $sala)
                         <tr>
                             <td class="room">
-                                <div style="font-weight:500">{{ $sala->nome }}</div>
+                                <div style="font-weight:500">{{ $sala->nome }}</div>@unless ($sala->st_disponibilidade)<span class="badge bad" style="margin:3px 0">Desabilitada</span>@endunless
                                 <div class="small muted">{{ $sala->localizacao }}{{ $sala->capacidade ? ' · '.$sala->capacidade.' lugares' : '' }}</div>
                             </td>
                             @foreach (['manha', 'tarde', 'noite'] as $turno)

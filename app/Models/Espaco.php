@@ -68,6 +68,32 @@ class Espaco extends Eloquent
 
     public function podeReservar(): bool
     {
-        return $this->ativo && $this->reserva_online && $this->salas;
+        return $this->ativo && $this->reserva_online && $this->salas && ! $this->indisponivel;
+    }
+
+    /** Todas as salas do espaço foram desabilitadas para reserva. */
+    public function getIndisponivelAttribute(): bool
+    {
+        return $this->salas && collect($this->salas)->every(fn ($id) => Sala::estaIndisponivel((int) $id));
+    }
+
+    /** Motivo/previsão informados ao desabilitar a sala (quando todas estão desabilitadas). */
+    public function getAvisoIndisponivelAttribute(): ?string
+    {
+        if (! $this->indisponivel) {
+            return null;
+        }
+
+        return Sala::with('bloqueio')->whereIn('id', $this->salas)->get()->map->aviso_indisponivel->filter()->unique()->join(' · ') ?: null;
+    }
+
+    /** Texto mostrado no lugar do botão "Reservar". */
+    public function getAvisoSemReservaAttribute(): string
+    {
+        if ($this->ativo && $this->reserva_online && $this->indisponivel) {
+            return 'Indisponível no momento';
+        }
+
+        return $this->motivo_sem_reserva ?: 'Indisponível online';
     }
 }

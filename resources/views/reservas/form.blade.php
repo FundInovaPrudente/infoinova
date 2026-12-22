@@ -13,7 +13,8 @@
             <div class="card-head"><h2>Reserva</h2></div>
             <div class="card-body form-grid">
                 <x-input name="tematica" label="Temática / título" :value="$reserva->tematica" col="col-8" required maxlength="255" />
-                <x-select name="sala_id" label="Sala" :options="$salas->pluck('nome', 'id')" :value="$reserva->sala_id" placeholder="Escolha…" col="col-4" required />
+                <x-select name="sala_id" label="Sala" :options="$salas->mapWithKeys(fn ($s) => [$s->id => $s->nome.($s->disponivel ? '' : ' — desabilitada')])" :value="$reserva->sala_id" placeholder="Escolha…" col="col-4" required
+                    :help="$reserva->sala && ! $reserva->sala->disponivel ? 'Esta sala está desabilitada para reserva. '.($reserva->sala->aviso_indisponivel ?? '') : null" />
                 <x-autocomplete name="empresa_id" label="Empresa" :url="route('busca', 'empresas')" :value="$reserva->empresa_id" :text="$reserva->empresa?->nome" col="col-4" />
                 <x-autocomplete name="setor_id" label="Setor da empresa" :url="route('busca', 'setores')" :value="$reserva->setor_id" :text="$reserva->setor?->setor" depends="f_empresa_id" col="col-4" help="Opcional. Ex.: secretarias da Prefeitura." />
                 <x-autocomplete name="usuario_id" label="Pessoa responsável" :url="route('busca', 'usuarios')" :value="$reserva->usuario_id" :text="$reserva->usuario?->nome_exibicao" col="col-4" help="Para reservas de pessoa física." />

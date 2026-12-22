@@ -10,7 +10,7 @@
     @else
         <select name="datas[{{ $k }}][sala_id]" class="select" data-field="sala_id" aria-label="Sala">
             <option value="">Sem sala</option>
-            @foreach ($salas as $s)<option value="{{ $s->id }}" @selected(($d->sala_id ?? '') == $s->id)>{{ $s->nome }}</option>@endforeach
+            @foreach ($salas as $s)<option value="{{ $s->id }}" @selected(($d->sala_id ?? '') == $s->id)>{{ $s->nome }}{{ $s->st_disponibilidade ? '' : ' — desabilitada' }}</option>@endforeach
         </select>
     @endif
     <input type="time" name="datas[{{ $k }}][horario_inicio]" value="{{ $d->horario_inicio ?? '' }}" class="input" data-hora data-field="horario_inicio" aria-label="Início">

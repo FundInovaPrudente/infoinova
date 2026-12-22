@@ -11,6 +11,15 @@
         </x-slot:actions>
     </x-page-head>
 
+    @if ($reserva->sala && ! $reserva->sala->disponivel)
+        <div class="aviso-sala" style="margin-bottom:16px"><x-icon name="alert" />
+            <div><b>A sala {{ $reserva->sala->nome }} está desabilitada para reserva.</b>
+                {{ $reserva->sala->aviso_indisponivel ? $reserva->sala->aviso_indisponivel.'.' : '' }}
+                Confira se as datas desta reserva ainda podem acontecer nela ou troque a sala em <a href="{{ route('reservas.edit', $reserva) }}">Editar</a>.
+            </div>
+        </div>
+    @endif
+
     <div class="split">
         <div class="stack">
             <section class="card">

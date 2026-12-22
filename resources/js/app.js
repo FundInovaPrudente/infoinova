@@ -272,7 +272,7 @@ $$('[data-reserva-form]').forEach((form) => {
                 busy.innerHTML = '<b>Dia inteiro já reservado.</b> Nenhum horário disponível nesta data — escolha outro dia.';
             } else if (r.ocupados.length) {
                 busy.innerHTML = 'Já ocupado neste dia: <b>' + faixas + '</b>. Os outros horários estão livres'
-                    + (modo === 'periodo' && r.periodos.todos === false ? ', mas não é possível reservar o dia inteiro.' : '.');
+                    + (modo === 'periodo' && r.periodos.todos === false ? ', mas não dá para reservar o dia inteiro.' : '.');
             } else {
                 busy.textContent = 'Dia todo livre.';
             }
@@ -531,5 +531,25 @@ $$('[data-date-rows]').forEach((wrap) => {
             const per = $('[data-periodo]', row);
             if (per) per.dispatchEvent(new Event('change', { bubbles: true }));
         });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Salas: chave de disponibilidade para reserva
+// ---------------------------------------------------------------------------
+$$('[data-sala-toggle]').forEach((box) => {
+    const chk = $('[data-switch]', box);
+    const dlg = $('dialog', box);
+    chk.addEventListener('change', () => {
+        if (chk.checked) {
+            $('[data-ligar]', box).submit();
+        } else {
+            chk.checked = true; // só desliga depois de confirmar no diálogo
+            dlg.showModal();
+            $('input[name=motivo]', dlg)?.focus();
+        }
+    });
+    dlg.addEventListener('click', (e) => {
+        if (e.target === dlg || e.target.closest('[data-modal-close]')) dlg.close();
     });
 });

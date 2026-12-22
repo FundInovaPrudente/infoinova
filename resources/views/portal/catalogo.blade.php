@@ -42,7 +42,7 @@
                         @if ($e->podeReservar())
                             <span class="btn btn-primary btn-sm">Reservar</span>
                         @else
-                            <span class="badge plain">{{ $e->motivo_sem_reserva ?: 'Indisponível online' }}</span>
+                            <span @class(['badge', 'bad' => $e->indisponivel, 'plain' => ! $e->indisponivel])>{{ $e->aviso_sem_reserva }}</span>
                         @endif
                     </div>
                 </div>

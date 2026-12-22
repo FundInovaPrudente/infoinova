@@ -4,7 +4,7 @@
         <x-slot:actions>
             <a class="btn" href="{{ route('agenda', ['sala' => $sala->id, 'visao' => 'semana']) }}"><x-icon name="calendar" /> Agenda da sala</a>
             <a class="btn" href="{{ route('salas.edit', $sala) }}"><x-icon name="pencil" /> Editar</a>
-            <a class="btn btn-primary" href="{{ route('reservas.create', ['sala' => $sala->id]) }}"><x-icon name="plus" /> Reservar</a>
+            @if ($sala->disponivel)<a class="btn btn-primary" href="{{ route('reservas.create', ['sala' => $sala->id]) }}"><x-icon name="plus" /> Reservar</a>@endif
         </x-slot:actions>
     </x-page-head>
 
@@ -12,8 +12,18 @@
         <div class="stat"><div class="stat-label">Capacidade</div><div class="stat-value">{{ $sala->capacidade ?? '—' }}</div></div>
         <div class="stat"><div class="stat-label">Valor</div><div class="stat-value" style="font-size:18px;padding-top:5px">{{ $sala->preco ?? '—' }}</div></div>
         <div class="stat"><div class="stat-label">Datas usadas em {{ now()->year }}</div><div class="stat-value">{{ $usoAno }}</div></div>
-        <div class="stat"><div class="stat-label">Situação</div><div style="padding-top:8px"><x-status :valor="$sala->st_disponibilidade ? 'disponivel' : 'indisponivel'" /></div></div>
+        @if ($sala->reservavel)
+            <div class="stat"><div class="stat-label">Reserva</div><div style="padding-top:8px">@include('salas._disponibilidade', ['sala' => $sala, 'futuras' => $futuras])</div></div>
+        @endif
     </div>
+    @if ($sala->reservavel && ! $sala->disponivel)
+        <div class="aviso-sala" style="margin-bottom:16px"><x-icon name="alert" />
+            <div><b>Sala desabilitada para reserva.</b> {{ $sala->aviso_indisponivel ? $sala->aviso_indisponivel.'.' : '' }}
+                @if ($sala->bloqueio?->created_by)<span style="opacity:.8">Desabilitada por {{ $sala->bloqueio->created_by }} em {{ $sala->bloqueio->created_at?->format('d/m/Y') }}.</span>@endif
+                @if ($futuras)<br>Ainda há {{ $futuras }} {{ $futuras == 1 ? 'data reservada' : 'datas reservadas' }} daqui para frente: <a href="{{ route('reservas.index', ['sala' => $sala->id]) }}">ver reservas</a>.@endif
+            </div>
+        </div>
+    @endif
 
     <div class="split">
         <section class="card">

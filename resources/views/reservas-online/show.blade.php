@@ -62,6 +62,7 @@
                         <tr>
                             <td>
                                 <span class="primary">{{ $item->espaco?->nome }}</span>
+                                @if ($ro->ativa && \App\Models\Sala::estaIndisponivel((int) $item->sala_id))<span class="badge bad">Sala desabilitada</span>@endif
                                 @if ($item->opcao_info)<div><span class="option-tag">{{ $item->opcao_info['nome'] }}</span></div>@endif
                                 @if ($ro->ativa && $item->espaco?->temOpcoes())
                                     @include('portal._trocar-opcao', ['acao' => route('reservas-online.itens.opcao', [$ro, $item]), 'equipe' => true])

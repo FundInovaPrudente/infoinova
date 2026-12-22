@@ -85,6 +85,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('reservas/{reserva}/datas/{data}/cancelamento', [Controllers\ReservaController::class, 'cancelarData'])->name('reservas.datas.cancelar');
     });
 
+    Route::middleware('modulo:salas')->patch('/salas/{sala}/disponibilidade', [Controllers\SalaController::class, 'disponibilidade'])->name('salas.disponibilidade');
     Route::middleware('modulo:salas')->resource('salas', Controllers\SalaController::class)->parameters(['salas' => 'sala']);
     Route::middleware('modulo:eventos')->resource('eventos', Controllers\EventoController::class);
     Route::middleware('modulo:visitas')->resource('visitas', Controllers\VisitaController::class);

@@ -34,7 +34,7 @@
                             <a href="{{ route('reservas.show', $r) }}" class="primary">{{ $r->titulo }}</a>
                             <div class="sub mono">#{{ $r->id }}</div>
                         </td>
-                        <td>{{ $r->sala?->nome }}</td>
+                        <td>{{ $r->sala?->nome }}@if ($r->sala && ! $r->sala->disponivel)<div><span class="badge bad" title="{{ $r->sala->aviso_indisponivel }}">Sala desabilitada</span></div>@endif</td>
                         <td class="nowrap">
                             <span class="mono">{{ Formata::data($r->datas_min_data, 'd/m/y') }}</span>
                             @if ($r->datas_count > 1)

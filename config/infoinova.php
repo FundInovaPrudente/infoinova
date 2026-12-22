@@ -73,7 +73,7 @@ return [
     */
     'permissoes' => [
         'admin' => ['*'],
-        'gestor' => ['inicio', 'reservar', 'reservas_online', 'impressoes', 'patrimonio', 'usuarios', 'afastamentos', 'empresas', 'eventos', 'reservas', 'salas', 'visitas', 'vistorias', 'os', 'relatorios', 'configuracoes'],
+        'gestor' => ['inicio', 'reservar', 'agenda', 'reservas_online', 'impressoes', 'patrimonio', 'usuarios', 'afastamentos', 'empresas', 'eventos', 'reservas', 'salas', 'visitas', 'vistorias', 'os', 'relatorios', 'configuracoes'],
         'coworking' => ['inicio', 'reservar', 'agenda', 'reservas', 'salas', 'empresas', 'usuarios', 'visitas', 'os'],
         'eventos' => ['inicio', 'reservar', 'reservas_online', 'impressoes', 'agenda', 'reservas', 'salas', 'eventos', 'visitas', 'empresas', 'usuarios', 'os'],
         // Mesmo acesso de Eventos + Patrimônio (criada para o Sergio).

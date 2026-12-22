@@ -44,6 +44,9 @@ class Disponibilidade
 
     public static function ocupados(int $salaId, string $data, ?int $ignorarReservaOnline = null): array
     {
+        if (\App\Models\Sala::estaIndisponivel($salaId)) {
+            return [self::DIA_TODO];
+        }
         $salas = self::mesmoLocal($salaId);
         $oficiais = DataAgenda::with('reserva')
             ->whereDate('data', $data)
@@ -66,6 +69,9 @@ class Disponibilidade
 
     public static function livre(int $salaId, string $data, string $inicio, string $fim, ?int $ignorar = null, ?string $periodo = null): bool
     {
+        if (\App\Models\Sala::estaIndisponivel($salaId)) {
+            return false;
+        }
         [$inicio, $fim] = self::faixa($periodo, $inicio, $fim);
         foreach (self::ocupados($salaId, $data, $ignorar) as [$i, $f]) {
             if ($inicio < $f && $i < $fim) {

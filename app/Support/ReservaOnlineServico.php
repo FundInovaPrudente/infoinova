@@ -104,7 +104,13 @@ class ReservaOnlineServico
     public static function escolherSala(Espaco $espaco, Collection $datas, ?int $ignorar = null, ?array $opcao = null): int
     {
         $ocupadaEm = null;
-        $candidatas = $opcao ? [(int) $opcao['sala_id']] : $espaco->salas;
+        $candidatas = collect($opcao ? [(int) $opcao['sala_id']] : $espaco->salas)
+            ->reject(fn ($id) => \App\Models\Sala::estaIndisponivel((int) $id))->values()->all();
+        if (! $candidatas) {
+            throw ValidationException::withMessages([
+                'datas.0.data' => ($opcao['nome'] ?? $espaco->nome).' está indisponível para reserva no momento.'.($espaco->aviso_indisponivel ? ' '.$espaco->aviso_indisponivel.'.' : ''),
+            ]);
+        }
         foreach ($candidatas as $salaId) {
             $livre = true;
             foreach ($datas as $i => $d) {
@@ -339,6 +345,9 @@ class ReservaOnlineServico
                 foreach ($ro->datas as $d) {
                     $ini = substr($d->horario_inicio, 0, 5);
                     $fim = substr($d->horario_termino, 0, 5);
+                    if (\App\Models\Sala::estaIndisponivel((int) $item->sala_id)) {
+                        throw ValidationException::withMessages(['status' => \App\Models\Sala::find($item->sala_id)->mensagemIndisponivel().' Reative a sala em Salas antes de confirmar.']);
+                    }
                     if (! Disponibilidade::livre($item->sala_id, $d->data->toDateString(), $ini, $fim, $ro->id, $d->periodo)) {
                         throw ValidationException::withMessages(['status' => $item->espaco->nome.' foi ocupado na agenda em '.$d->data->format('d/m/Y')." ($ini–$fim). Ajuste a agenda antes de confirmar."]);
                     }

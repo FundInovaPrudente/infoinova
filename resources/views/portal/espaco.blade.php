@@ -46,7 +46,7 @@
             @if ($espaco->observacao_preco)<div class="flash" style="background:var(--warn-bg);color:var(--warn);margin:0"><x-icon name="alert" /> {{ $espaco->observacao_preco }}</div>@endif
 
             @if (! $espaco->podeReservar())
-                <div class="card card-body"><b>{{ $espaco->motivo_sem_reserva ?: 'Este espaço não está disponível para reserva online.' }}</b> <span class="muted">Fale com a equipe da Inova: (18) 3909-9110 · contato@inovaprudente.com.br</span></div>
+                <div class="card card-body">@if ($espaco->indisponivel)<b>Este espaço está indisponível para reserva no momento.</b>@if ($espaco->aviso_indisponivel) <span>{{ $espaco->aviso_indisponivel }}.</span>@endif<br>@else<b>{{ $espaco->motivo_sem_reserva ?: 'Este espaço não está disponível para reserva online.' }}</b>@endif <span class="muted">Fale com a equipe da Inova: (18) 3909-9110 · contato@inovaprudente.com.br</span></div>
             @elseif (! $usuario)
                 <div class="card card-body" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
                     <div><b>Para reservar, entre na sua conta.</b><div class="muted small">É rápido: se ainda não tem cadastro, crie em um minuto.</div></div>

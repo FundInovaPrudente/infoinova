@@ -38,7 +38,7 @@ class ReservaController extends Controller
 
         return view('reservas.index', [
             'reservas' => $reservas,
-            'salas' => Sala::orderBy('nome')->pluck('nome', 'id'),
+            'salas' => Sala::orderBy('nome')->get()->mapWithKeys(fn ($s) => [$s->id => $s->nome.($s->disponivel ? '' : ' (desabilitada)')]),
             'quando' => $quando,
         ]);
     }
@@ -133,7 +133,7 @@ class ReservaController extends Controller
         return [
             'reserva' => $reserva,
             'datas' => $datas,
-            'salas' => Sala::orderBy('nome')->get(),
+            'salas' => Sala::with('bloqueio')->orderBy('nome')->get(),
             'eventos' => Evento::orderByDesc('data_horario_inicio')->limit(80)->get()
                 ->mapWithKeys(fn ($e) => [$e->id => $e->data_horario_inicio->format('d/m/Y').' — '.$e->titulo]),
         ];
@@ -187,6 +187,10 @@ class ReservaController extends Controller
             if ($d['horario_inicio'] && $d['horario_termino'] && $d['horario_termino'] <= $d['horario_inicio']) {
                 throw ValidationException::withMessages(["datas.$i.horario_termino" => 'O término precisa ser depois do início.']);
             }
+        }
+        // Sala desabilitada não aceita reserva nova (nem mudança de uma reserva para ela).
+        if (Sala::estaIndisponivel((int) $v['sala_id']) && (! $reserva || (int) $reserva->sala_id !== (int) $v['sala_id'])) {
+            throw ValidationException::withMessages(['sala_id' => Sala::with('bloqueio')->find($v['sala_id'])->mensagemIndisponivel().' Habilite a sala em Salas ou escolha outra.']);
         }
         $this->verificarConflitos((int) $v['sala_id'], $datas, $reserva);
 
